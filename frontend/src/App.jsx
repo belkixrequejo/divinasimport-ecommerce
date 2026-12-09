@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { supabase } from "./supabase";
 import Layaways from "./components/layaways/Layaways";
@@ -50,6 +50,67 @@ function promoPrice(price, pct) {
   return round50(Number(price) * (1 - Number(pct || 0) / 100));
 }
 
+// Supabase suele devolver un máximo de filas por consulta.
+// Esta función pagina los resultados para no dejar productos o variantes fuera.
+async function fetchAllRows(queryFactory, pageSize = 1000) {
+  const rows = [];
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await queryFactory().range(
+      from,
+      from + pageSize - 1,
+    );
+    if (error) throw error;
+
+    const page = data || [];
+    rows.push(...page);
+
+    if (page.length < pageSize) break;
+    from += pageSize;
+  }
+
+  return rows;
+}
+
+const STORE_CACHE_TTL = 60 * 1000;
+
+function readStoreCache(key) {
+  try {
+    const raw = sessionStorage.getItem(`divinas-store-v2:${key}`);
+    if (!raw) return null;
+    const cached = JSON.parse(raw);
+    if (!cached || Date.now() - cached.savedAt > STORE_CACHE_TTL) {
+      sessionStorage.removeItem(`divinas-store-v2:${key}`);
+      return null;
+    }
+    return cached.value;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoreCache(key, value) {
+  try {
+    sessionStorage.setItem(
+      `divinas-store-v2:${key}`,
+      JSON.stringify({ savedAt: Date.now(), value }),
+    );
+  } catch {
+    // La tienda sigue funcionando aunque el navegador no permita almacenar caché.
+  }
+}
+
+function clearStoreCache() {
+  try {
+    Object.keys(sessionStorage)
+      .filter((key) => key.startsWith("divinas-store-v2:"))
+      .forEach((key) => sessionStorage.removeItem(key));
+  } catch {
+    // No bloquear operaciones administrativas por un fallo de caché.
+  }
+}
+
 function App() {
   const [products, setProducts] = useState([]),
     [categories, setCategories] = useState([]),
@@ -57,9 +118,10 @@ function App() {
     [variants, setVariants] = useState([]);
 
   const [loading, setLoading] = useState(true),
+    [categoryLoading, setCategoryLoading] = useState(false),
     [config, setConfig] = useState(!!supabase),
     [query, setQuery] = useState(""),
-    [cat, setCat] = useState("Todas"),
+    [cat, setCat] = useState(""),
     [cart, setCart] = useState([]),
     [page, setPage] = useState("store"),
     [admin, setAdmin] = useState(false),
@@ -78,21 +140,14 @@ function App() {
 
   const [form, setForm] = useState({
     name: "",
-
     code: "",
-
     description: "",
-
     category: "Ropa damas",
-
     price: "",
-
     image_url: "",
-
+    is_new_collection: false,
     sizes: "S,M,L",
-
     colors: "Negro,Blanco",
-
     stock: "0",
   });
 
@@ -124,50 +179,245 @@ function App() {
 
   const [editingDiscountId, setEditingDiscountId] = useState(null);
   const [recoveryDraft, setRecoveryDraft] = useState(null);
+  const [variantStockEdits, setVariantStockEdits] = useState({});
+  const [adminProductSearch, setAdminProductSearch] = useState("");
+  const [adminProductCategory, setAdminProductCategory] = useState("");
 
+  // Carga completa reservada para el administrador. La tienda pública nunca
+  // descarga todos los productos ni todas las variantes al entrar.
   async function load() {
     if (!supabase) {
       setLoading(false);
-
       return;
     }
 
     setLoading(true);
+    try {
+      const [productRows, categoryRows, discountRows, variantRows] =
+        await Promise.all([
+          fetchAllRows(() =>
+            supabase
+              .from("products")
+              .select("*,categories(name)")
+              .eq("is_active", true)
+              .order("created_at", { ascending: false })
+              .order("id"),
+          ),
+          fetchAllRows(() =>
+            supabase.from("categories").select("*").order("name").order("id"),
+          ),
+          fetchAllRows(() =>
+            supabase
+              .from("category_discounts")
+              .select("*")
+              .order("created_at", { ascending: false })
+              .order("id"),
+          ),
+          fetchAllRows(() =>
+            supabase
+              .from("product_variants")
+              .select("id,product_id,size,color,stock,sku")
+              .order("id"),
+          ),
+        ]);
 
-    const [p, c, d, v] = await Promise.all([
-      supabase
+      setProducts(productRows);
+      setCategories(categoryRows);
+      setDiscounts(discountRows);
+      setVariants(variantRows);
+    } catch (error) {
+      console.error("Error cargando datos administrativos:", error);
+      setMessage(
+        "No se pudo actualizar la información. Revisa la conexión e inténtalo nuevamente.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
 
-        .from("products")
+  // Carga inicial ligera: categorías, descuentos y únicamente Nueva colección.
+  async function loadStoreInitial(force = false) {
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
 
-        .select("*,categories(name)")
+    setLoading(true);
+    const cachedCategories = !force && readStoreCache("categories");
+    const cachedDiscounts = !force && readStoreCache("discounts");
+    const cachedCollection = !force && readStoreCache("new-collection");
 
-        .eq("is_active", true)
+    // Cada bloque se resuelve de forma independiente: un error en descuentos
+    // no debe impedir que aparezcan categorías o productos.
+    const [categoryResult, discountResult, collectionResult] =
+      await Promise.allSettled([
+        cachedCategories
+          ? Promise.resolve(cachedCategories)
+          : fetchAllRows(() =>
+              supabase.from("categories").select("*").order("name").order("id"),
+            ),
+        cachedDiscounts
+          ? Promise.resolve(cachedDiscounts)
+          : fetchAllRows(() =>
+              supabase
+                .from("category_discounts")
+                .select("*")
+                .order("created_at", { ascending: false })
+                .order("id"),
+            ),
+        cachedCollection
+          ? Promise.resolve(cachedCollection)
+          : (async () => {
+              const featured = await fetchAllRows(() =>
+                supabase
+                  .from("products")
+                  .select("*,categories(name)")
+                  .eq("is_active", true)
+                  .eq("is_new_collection", true)
+                  .order("created_at", { ascending: false })
+                  .order("id"),
+              );
+              const ids = featured.map((product) => product.id);
+              const featuredVariants = ids.length
+                ? await fetchAllRows(() =>
+                    supabase
+                      .from("product_variants")
+                      .select("id,product_id,size,color,stock,sku")
+                      .in("product_id", ids)
+                      .order("id"),
+                  )
+                : [];
+              return { products: featured, variants: featuredVariants };
+            })(),
+      ]);
 
-        .order("created_at", { ascending: false }),
+    if (categoryResult.status === "fulfilled") {
+      const rows = categoryResult.value || [];
+      setCategories(rows);
+      if (!cachedCategories) writeStoreCache("categories", rows);
+    } else {
+      console.error("Error cargando categorías:", categoryResult.reason);
+    }
 
-      supabase.from("categories").select("*").order("name"),
+    if (discountResult.status === "fulfilled") {
+      const rows = discountResult.value || [];
+      setDiscounts(rows);
+      if (!cachedDiscounts) writeStoreCache("discounts", rows);
+    } else {
+      console.error("Error cargando descuentos:", discountResult.reason);
+      setDiscounts([]);
+    }
 
-      supabase
-        .from("category_discounts")
-        .select("*")
-        .order("created_at", { ascending: false }),
-
-      supabase.from("product_variants").select("*"),
-    ]);
-
-    if (p.data) setProducts(p.data);
-
-    if (c.data) setCategories(c.data);
-
-    if (d.data) setDiscounts(d.data);
-
-    if (v.data) setVariants(v.data);
+    if (collectionResult.status === "fulfilled") {
+      const data = collectionResult.value || { products: [], variants: [] };
+      setProducts(data.products || []);
+      setVariants(data.variants || []);
+      if (!cachedCollection) writeStoreCache("new-collection", data);
+    } else {
+      console.error("Error cargando Nueva colección:", collectionResult.reason);
+      setProducts([]);
+      setVariants([]);
+      setMessage(
+        "No se pudo cargar Nueva colección. Revisa la consola para ver el error de Supabase.",
+      );
+    }
 
     setLoading(false);
   }
 
+  // Carga de categoría basada en la lógica comprobada en producción.
+  // Solo incorpora productos que tengan al menos una variante con stock.
+  async function loadCategory(category) {
+    if (!category || !supabase) return;
+
+    setCat(category.name);
+    setQuery("");
+    setCategoryLoading(true);
+
+    const cacheKey = `category:${category.id}`;
+
+    try {
+      let result = readStoreCache(cacheKey);
+
+      if (!result) {
+        const rows = await fetchAllRows(() =>
+          supabase
+            .from("products")
+            .select("*,categories(name)")
+            .eq("is_active", true)
+            .eq("category_id", category.id)
+            .order("created_at", { ascending: false })
+            .order("id"),
+        );
+
+        const ids = rows.map((product) => product.id);
+        const variantRows = ids.length
+          ? await fetchAllRows(() =>
+              supabase
+                .from("product_variants")
+                .select("id,product_id,size,color,stock,sku")
+                .in("product_id", ids)
+                .order("id"),
+            )
+          : [];
+
+        // Mostrar todos los productos activos de la categoría,
+        // aunque no tengan variantes registradas o stock disponible.
+        // Las variantes se conservan para los productos que sí las tengan.
+        result = {
+          products: rows,
+          variants: variantRows,
+          queriedProductIds: ids.map(String),
+        };
+        writeStoreCache(cacheKey, result);
+      }
+
+      const resultProducts = result.products || [];
+      const resultVariants = result.variants || [];
+      const queriedIds = new Set(
+        (result.queriedProductIds || result.products.map((p) => p.id)).map(
+          String,
+        ),
+      );
+
+      // Conserva Nueva colección y productos de otras categorías.
+      setProducts((current) => {
+        const keep = current.filter(
+          (product) =>
+            product.is_new_collection === true ||
+            String(product.category_id) !== String(category.id),
+        );
+        const merged = new Map(
+          keep.map((product) => [String(product.id), product]),
+        );
+        resultProducts.forEach((product) =>
+          merged.set(String(product.id), product),
+        );
+        return [...merged.values()];
+      });
+
+      setVariants((current) => {
+        const keep = current.filter(
+          (variant) => !queriedIds.has(String(variant.product_id)),
+        );
+        const merged = new Map(
+          keep.map((variant) => [String(variant.id), variant]),
+        );
+        resultVariants.forEach((variant) =>
+          merged.set(String(variant.id), variant),
+        );
+        return [...merged.values()];
+      });
+    } catch (error) {
+      console.error(`Error cargando categoría ${category.name}:`, error);
+      setMessage(`No se pudieron cargar los productos de ${category.name}.`);
+    } finally {
+      setCategoryLoading(false);
+    }
+  }
+
   useEffect(() => {
-    load();
+    loadStoreInitial();
 
     if (supabase)
       supabase.auth.getSession().then(async ({ data }) => {
@@ -196,6 +446,7 @@ function App() {
             setAdmin(true);
 
             setPage("dashboard");
+            await load();
           } else {
             await supabase.auth.signOut();
 
@@ -211,47 +462,83 @@ function App() {
 
   const activeDiscount = (product) => {
     const d = discounts.find(
-      (x) => x.category_id === product.category_id && x.is_active,
+      (x) =>
+        String(x.category_id) === String(product.category_id) && x.is_active,
     );
 
     return d ? Number(d.percentage) : 0;
   };
 
-  const filtered = useMemo(
+  // Índice rápido de productos con al menos una variante disponible.
+  const stockProductIds = useMemo(
+    () =>
+      new Set(
+        variants
+          .filter((v) => Number(v.stock) > 0)
+          .map((v) => String(v.product_id)),
+      ),
+    [variants],
+  );
+
+  // Nueva colección: todos los productos marcados que tengan stock.
+  const newCollectionProducts = useMemo(
     () =>
       products.filter(
-        (p) =>
-          (cat === "Todas" || p.categories?.name === cat) &&
-          `${p.name} ${p.code} ${p.description || ""}`
-
-            .toLowerCase()
-
-            .includes(query.toLowerCase()),
+        (product) =>
+          product.is_new_collection === true &&
+          stockProductIds.has(String(product.id)),
       ),
-
-    [products, cat, query, discounts],
+    [products, stockProductIds],
   );
 
-  // Mostrar únicamente categorías que tengan productos activos en la tienda.
+  // El catálogo filtra por el ID real de la categoría, igual que producción.
+  // No depende de la relación categories(name), que puede venir nula en Supabase.
+  const selectedCategory =
+    categories.find((category) => category.name === cat) || null;
+
+  const filtered = useMemo(() => {
+    if (!selectedCategory) return [];
+
+    const search = query.toLocaleLowerCase("es").trim();
+
+    return products.filter((product) => {
+      const text =
+        `${product.name || ""} ${product.code || ""} ${product.description || ""}`
+          .toLocaleLowerCase("es")
+          .trim();
+
+      return (
+        String(product.category_id) === String(selectedCategory.id) &&
+        text.includes(search)
+      );
+    });
+  }, [products, selectedCategory, query]);
+
+  // Las categorías vienen directamente de la tabla categories.
   const availableCategories = useMemo(
     () =>
-      [
-        ...new Set(
-          products.map((product) => product.categories?.name).filter(Boolean),
-        ),
-      ].sort((a, b) => a.localeCompare(b, "es")),
-    [products],
+      categories
+        .slice()
+        .sort((a, b) => (a.name || "").localeCompare(b.name || "", "es")),
+    [categories],
   );
 
-  // Si la categoría seleccionada deja de tener productos, regresar a "Todas".
-  useEffect(() => {
-    if (cat !== "Todas" && !availableCategories.includes(cat)) {
-      setCat("Todas");
-    }
-  }, [cat, availableCategories]);
+  // Búsqueda y categoría se combinan en memoria: no generan consultas nuevas.
+  const adminFilteredProducts = useMemo(() => {
+    const term = adminProductSearch.toLocaleLowerCase("es").trim();
+    return products.filter((product) => {
+      const matchesCategory = !adminProductCategory ||
+        String(product.category_id) === String(adminProductCategory);
+      const searchable = `${product.name || ""} ${product.code || ""}`
+        .toLocaleLowerCase("es");
+      return matchesCategory && searchable.includes(term);
+    });
+  }, [products, adminProductSearch, adminProductCategory]);
 
   const openProductOptions = (product) => {
-    const productVariants = variants.filter((v) => v.product_id === product.id);
+    const productVariants = variants.filter(
+      (v) => String(v.product_id) === String(product.id) && Number(v.stock) > 0,
+    );
     setOptionProduct(product);
     setSelectedVariantId(productVariants[0]?.id || "");
     setSelectedQty(1);
@@ -259,7 +546,9 @@ function App() {
 
   const selectedVariant = optionProduct
     ? variants.find(
-        (v) => v.id === selectedVariantId && v.product_id === optionProduct.id,
+        (v) =>
+          String(v.id) === String(selectedVariantId) &&
+          String(v.product_id) === String(optionProduct.id),
       ) || null
     : null;
 
@@ -367,6 +656,7 @@ function App() {
     setAdmin(true);
 
     setPage("dashboard");
+    await load();
 
     window.history.replaceState({}, "", "/admin");
   }
@@ -374,98 +664,220 @@ function App() {
   async function saveProduct(e) {
     e.preventDefault();
 
-    const payload = {
-      name: form.name,
-
-      code: form.code,
-
-      description: form.description,
-
-      category_id: categories.find((c) => c.name === form.category)?.id,
-
-      price: Number(form.price),
-
-      image_url: form.image_url,
-
-      is_active: true,
-    };
-
-    let res = edit
-      ? await supabase.from("products").update(payload).eq("id", edit.id)
-      : await supabase.from("products").insert(payload).select().single();
-
-    if (res.error) {
-      alert(res.error.message);
-
+    if (!supabase) {
+      alert("No hay conexión con la base de datos.");
       return;
     }
 
-    const product = edit ? edit : res.data;
-
-    if (!edit) {
-      const sizes = form.sizes
-
-          .split(",")
-
-          .map((s) => s.trim())
-
-          .filter(Boolean),
-        colors = form.colors
-
-          .split(",")
-
-          .map((s) => s.trim())
-
-          .filter(Boolean);
-
-      const rows = sizes.flatMap((size) =>
-        colors.map((color) => ({
-          product_id: product.id,
-
-          size,
-
-          color,
-
-          stock: Number(form.stock) || 0,
-
-          sku: `${form.code}-${size}-${color}`.replaceAll(" ", "-"),
-        })),
-      );
-
-      await supabase.from("product_variants").insert(rows);
+    const category = categories.find((c) => c.name === form.category);
+    if (!category) {
+      alert("Selecciona una categoría válida.");
+      return;
+    }
+    if (!form.name.trim() || !form.code.trim() || !Number.isFinite(Number(form.price))) {
+      alert("Completa el nombre, código y precio del producto.");
+      return;
     }
 
+    const payload = {
+      name: form.name.trim(),
+      code: form.code.trim(),
+      description: form.description,
+      category_id: category.id,
+      price: Number(form.price),
+      image_url: form.image_url,
+      is_new_collection: !!form.is_new_collection,
+      is_active: true,
+    };
+
+    // Guardar primero la ficha general del producto.
+    const res = edit
+      ? await supabase.from("products").update(payload).eq("id", edit.id).select().single()
+      : await supabase.from("products").insert(payload).select().single();
+
+    if (res.error) {
+      alert(`Error al guardar el producto: ${res.error.message}`);
+      return;
+    }
+
+    const product = res.data;
+    const unique = (value, fallback) => [...new Set(
+      (value || fallback).split(",").map((item) => item.trim()).filter(Boolean),
+    )];
+    const sizes = unique(form.sizes, "Única");
+    const colors = unique(form.colors, "Único");
+    if (!sizes.length || !colors.length) {
+      alert("Debes ingresar al menos una talla y un color.");
+      return;
+    }
+
+    // product_variants es la fuente oficial del inventario.
+    const { data: existingVariants, error: fetchError } = await supabase
+      .from("product_variants")
+      .select("id,product_id,size,color,sku,stock")
+      .eq("product_id", product.id);
+
+    if (fetchError) {
+      alert(`Error consultando el inventario: ${fetchError.message}`);
+      return;
+    }
+
+    const normalize = (value) => String(value || "").trim().toLocaleLowerCase("es");
+    const existing = existingVariants || [];
+    const byCombination = new Map();
+    existing.forEach((variant) => {
+      const key = `${normalize(variant.size)}::${normalize(variant.color)}`;
+      if (!byCombination.has(key)) byCombination.set(key, variant);
+    });
+
+    const initialStock = Math.max(0, Math.floor(Number(form.stock) || 0));
+    const updates = [];
+    const inserts = [];
+
+    for (const size of sizes) {
+      for (const color of colors) {
+        const key = `${normalize(size)}::${normalize(color)}`;
+        const current = byCombination.get(key);
+        if (current) {
+          // Mantener ID/SKU existentes y actualizar solo el stock editado.
+          const stockValue = variantStockEdits[String(current.id)] ?? current.stock ?? 0;
+          const stock = Math.max(0, Math.floor(Number(stockValue) || 0));
+          if (stock !== Number(current.stock || 0)) {
+            updates.push(
+              supabase.from("product_variants").update({ stock })
+                .eq("id", current.id).eq("product_id", product.id),
+            );
+          }
+        } else {
+          // Una combinación nueva se crea con stock inicial (0 al editar, salvo que se indique).
+          inserts.push({
+            product_id: product.id,
+            size,
+            color,
+            stock: edit ? 0 : initialStock,
+            sku: `${payload.code}-${size}-${color}`.replace(/\s+/g, "-"),
+          });
+        }
+      }
+    }
+
+    const updateResults = await Promise.all(updates);
+    const failedUpdate = updateResults.find((result) => result.error);
+    if (failedUpdate?.error) {
+      alert(`Error al actualizar el inventario: ${failedUpdate.error.message}`);
+      return;
+    }
+
+    if (inserts.length) {
+      const { error: insertError } = await supabase.from("product_variants").insert(inserts);
+      if (insertError) {
+        alert(`No se pudieron crear las nuevas variantes: ${insertError.message}`);
+        return;
+      }
+    }
+
+    // No se eliminan variantes antiguas: se conserva su historial e identificación.
     setModal(false);
-
     setEdit(null);
-
-    load();
-
-    setMessage("Producto guardado correctamente");
+    setVariantStockEdits({});
+    clearStoreCache();
+    await load();
+    setMessage("Producto y variantes actualizados correctamente.");
   }
 
   async function uploadPhoto(file) {
     if (!file) return;
 
-    const ext = file.name.split(".").pop();
-
-    const path = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-
-    const { data: uploadData, error } = await supabase.storage
-
-      .from("product-images")
-
-      .upload(path, file, { upsert: false });
-
-    if (error) {
-      alert(error.message);
-
+    if (!file.type.startsWith("image/")) {
+      alert("Selecciona un archivo de imagen válido.");
       return;
     }
 
-    const { data } = supabase.storage.from("product-images").getPublicUrl(path);
+    try {
+      // Leer la fotografía original
+      const imageUrl = URL.createObjectURL(file);
 
-    setForm((f) => ({ ...f, image_url: data.publicUrl }));
+      const image = new Image();
+
+      image.src = imageUrl;
+
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+      });
+
+      // Calcular dimensiones sin deformar la imagen
+      const MAX_WIDTH = 1200;
+      const MAX_HEIGHT = 1200;
+
+      const ratio = Math.min(
+        MAX_WIDTH / image.width,
+        MAX_HEIGHT / image.height,
+        1,
+      );
+
+      const width = Math.round(image.width * ratio);
+      const height = Math.round(image.height * ratio);
+
+      const canvas = document.createElement("canvas");
+
+      canvas.width = width;
+      canvas.height = height;
+
+      const ctx = canvas.getContext("2d");
+
+      ctx.drawImage(image, 0, 0, width, height);
+
+      // Convertir a WebP
+      const compressedBlob = await new Promise((resolve, reject) => {
+        canvas.toBlob(
+          (blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error("No se pudo comprimir la fotografía."));
+          },
+          "image/webp",
+          0.8,
+        );
+      });
+
+      URL.revokeObjectURL(imageUrl);
+
+      // Crear nombre único para la imagen
+      const path = `${Date.now()}-${Math.random().toString(36).slice(2)}.webp`;
+
+      // Subir imagen comprimida a Supabase
+      const { error } = await supabase.storage
+        .from("product-images")
+        .upload(path, compressedBlob, {
+          upsert: false,
+          contentType: "image/webp",
+          cacheControl: "31536000",
+        });
+
+      if (error) throw error;
+
+      // Obtener URL pública
+      const { data } = supabase.storage
+        .from("product-images")
+        .getPublicUrl(path);
+
+      setForm((f) => ({
+        ...f,
+        image_url: data.publicUrl,
+      }));
+
+      const originalKB = (file.size / 1024).toFixed(0);
+      const compressedKB = (compressedBlob.size / 1024).toFixed(0);
+
+      alert(
+        `Fotografía optimizada correctamente.\n\n` +
+          `Original: ${originalKB} KB\n` +
+          `Optimizada: ${compressedKB} KB`,
+      );
+    } catch (error) {
+      console.error("Error al optimizar fotografía:", error);
+      alert("No se pudo procesar la fotografía. Inténtalo nuevamente.");
+    }
   }
 
   async function checkout() {
@@ -654,6 +1066,7 @@ Quedo pendiente de confirmar envío o entrega.`;
     });
     setEditingDiscountId(null);
 
+    clearStoreCache();
     await load();
     setMessage(
       wasEditing
@@ -673,6 +1086,7 @@ Quedo pendiente de confirmar envío o entrega.`;
       return;
     }
 
+    clearStoreCache();
     await load();
     setMessage(
       discount.is_active ? "Descuento deshabilitado" : "Descuento habilitado",
@@ -909,6 +1323,26 @@ Quedo pendiente de confirmar envío o entrega.`;
         .storeOutOfStock{color:#b42318;font-weight:600}.storeStockNote{display:block;color:#756b78;font-size:12px;line-height:1.45;margin-top:12px}
         .qty button:disabled{opacity:.35;cursor:not-allowed}
         @media(max-width:560px){.storeOptionsModal{padding:22px 16px;border-radius:16px}.storeOptionsProduct img{width:88px;height:110px}.storeOptionsProduct h2{font-size:17px}.storeImageOverlay img{max-width:96vw;max-height:78vh}}
+
+        .product-skeleton{min-width:0;overflow:hidden}
+        .skeleton-image,.skeleton-line{background:linear-gradient(90deg,#f0eaf2 25%,#faf6fb 50%,#f0eaf2 75%);background-size:200% 100%;animation:divinasSkeleton 1.3s infinite;border-radius:10px}
+        .skeleton-image{width:100%;aspect-ratio:4/5}
+        .skeleton-line{height:12px;margin-top:12px;width:82%}
+        .skeleton-line.short{width:48%;margin-top:8px}
+        @keyframes divinasSkeleton{to{background-position:-200% 0}}
+        @media(prefers-reduced-motion:reduce){.skeleton-image,.skeleton-line{animation:none}}
+
+        /* Nueva colección independiente y responsive */
+        .featured-collection{grid-column:1/-1;width:100%;min-width:0;margin:0 0 30px}
+        .featured-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:0 0 18px}
+        .featured-heading span{color:#ff920d;font-size:10px;font-weight:800;letter-spacing:2.5px}
+        .featured-heading h2{margin:6px 0 0;color:#884798;font-family:Georgia,serif;font-size:clamp(23px,3vw,32px)}
+        .featured-heading>small{color:#88778d;white-space:nowrap}
+        .featured-collection .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+        .featured-collection .product,.catalog .product{min-width:0}
+        .featured-collection .photo img,.catalog .photo img{display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover}
+        @media(max-width:768px){.featured-collection .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.featured-heading h2{font-size:25px}}
+        @media(max-width:420px){.featured-heading{align-items:flex-start}.featured-heading>small{font-size:11px}}
       `}</style>
            {" "}
       <header className="top">
@@ -940,12 +1374,17 @@ Quedo pendiente de confirmar envío o entrega.`;
                    {" "}
           <button
             onClick={() => {
+              setAdmin(false);
               setPage("store");
-
-              setCat("Todas");
+              setQuery("");
+              window.setTimeout(() => {
+                document
+                  .getElementById("nueva-coleccion")
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }, 100);
             }}
           >
-                        Nueva colección          {" "}
+            Nueva colección
           </button>
                     <button onClick={() => setPage("store")}>Ofertas</button>   
              {" "}
@@ -972,52 +1411,28 @@ Quedo pendiente de confirmar envío o entrega.`;
       {!admin && page !== "cart" && (
         <>
                    {" "}
-          <section className="hero">
-                       {" "}
-            <div>
-                           {" "}
-              <span className="eyebrow">DIVINAS IMPORT PRESENTA</span>         
-                 {" "}
-              <h1>
-                                BLACK                 <br />               {" "}
-                <em>WEEKEND</em>             {" "}
-              </h1>
-                           {" "}
-              <p>
-                                Descuentos del <b>10 · 15 · 20 · 25%</b> por
-                categorías              {" "}
-              </p>
-                            <small>Compra hasta agotar stock</small>           
-               {" "}
-              <button
-                onClick={() =>
-                  document
+          <section className="hero hero-image-banner">
+            <img
+              src="/banner-navidad.png"
+              alt="Colección de Navidad - Divinas Import"
+              className="hero-banner-image"
+            />
 
-                    .getElementById("catalogo")
-
-                    ?.scrollIntoView({ behavior: "smooth" })
-                }
-              >
-                                Comprar ahora              {" "}
-              </button>
-                         {" "}
-            </div>
-                       {" "}
-            <div className="heroart">
-                            <div className="sun"></div>             {" "}
-              <span>
-                                BLACK                 <br />               
-                WEEKEND              {" "}
-              </span>
-                            <b>10–25%</b>           {" "}
-            </div>
-                     {" "}
+            <button
+              className="hero-banner-button"
+              onClick={() =>
+                document
+                  .getElementById("catalogo")
+                  ?.scrollIntoView({ behavior: "smooth" })
+              }
+            >
+              Comprar ahora
+            </button>
           </section>
                    {" "}
           <section className="intro">
                         <span>ESTILO PARA CADA DÍA</span>           {" "}
             <h2>Nueva colección</h2>           {" "}
-            <p>Encuentra tus favoritos en DIVINAS IMPORT</p>         {" "}
           </section>
                  {" "}
         </>
@@ -1025,20 +1440,89 @@ Quedo pendiente de confirmar envío o entrega.`;
            {" "}
       {!admin && page === "store" && (
         <main id="catalogo" className="store">
-                   {" "}
+          <section className="featured-collection" id="nueva-coleccion">
+            <div className="featured-heading">
+              <small>{newCollectionProducts.length} productos</small>
+            </div>
+
+            {loading ? (
+              <div className="grid">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div
+                    className="product-skeleton"
+                    key={`featured-skeleton-${i}`}
+                  >
+                    <div className="skeleton-image" />
+                    <div className="skeleton-line" />
+                    <div className="skeleton-line short" />
+                  </div>
+                ))}
+              </div>
+            ) : newCollectionProducts.length === 0 ? (
+              <p className="empty">Próximamente tendremos novedades para ti.</p>
+            ) : (
+              <div className="grid">
+                {newCollectionProducts.map((product, index) => {
+                  const pct = activeDiscount(product);
+                  const price = promoPrice(product.price, pct);
+
+                  return (
+                    <article className="product" key={`new-${product.id}`}>
+                      <div className="photo">
+                        {pct > 0 && <label className="sale">-{pct}%</label>}
+                        {product.image_url ? (
+                          <img
+                            src={product.image_url}
+                            alt={product.name}
+                            loading={index < 2 ? "eager" : "lazy"}
+                            decoding="async"
+                            fetchPriority={index < 2 ? "high" : "auto"}
+                            width="600"
+                            height="700"
+                            onClick={() => setImageViewer(product)}
+                            style={{ cursor: "zoom-in" }}
+                          />
+                        ) : (
+                          <div className="placeholder">DIVINAS</div>
+                        )}
+                        <button
+                          className="quick"
+                          onClick={() => openProductOptions(product)}
+                        >
+                          Seleccionar opciones
+                        </button>
+                      </div>
+                      <h3>{product.name}</h3>
+                      <small>{product.code}</small>
+                      <div className="prices">
+                        {pct > 0 && <del>{money(product.price)}</del>}
+                        <b>{money(price)}</b>
+                      </div>
+                      <button
+                        className="add"
+                        onClick={() => openProductOptions(product)}
+                      >
+                        Añadir <Plus size={15} />
+                      </button>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
           <aside className="filters">
                        {" "}
             <h3>
                             <Filter size={17} /> Categorías            {" "}
             </h3>
                        {" "}
-            {["Todas", ...availableCategories].map((x) => (
+            {availableCategories.map((x) => (
               <button
-                key={x}
-                className={cat === x ? "selected" : ""}
-                onClick={() => setCat(x)}
+                key={x.id}
+                className={cat === x.name ? "selected" : ""}
+                onClick={() => loadCategory(x)}
               >
-                                {x}             {" "}
+                                {x.name}             {" "}
               </button>
             ))}
                      {" "}
@@ -1060,29 +1544,43 @@ Quedo pendiente de confirmar envío o entrega.`;
                            {" "}
               <div>
                                 <small>DIVINAS IMPORT</small>               {" "}
-                <h2>{cat === "Todas" ? "Todos los productos" : cat}</h2>       
-                     {" "}
+                <h2>{cat || "Explora nuestras categorías"}</h2>           
+                 {" "}
               </div>
                             <span>{filtered.length} productos</span>         
                {" "}
             </div>
                        {" "}
-            {loading ? (
-              <p>Cargando catálogo...</p>
+            {categoryLoading ? (
+              <div className="grid">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div
+                    className="product-skeleton"
+                    key={`category-skeleton-${i}`}
+                  >
+                    <div className="skeleton-image" />
+                    <div className="skeleton-line" />
+                    <div className="skeleton-line short" />
+                  </div>
+                ))}
+              </div>
+            ) : !cat ? (
+              <p className="empty">
+                Selecciona una categoría para ver sus productos.
+              </p>
             ) : !filtered.length ? (
               <p className="empty">
-                                Pronto tendremos productos disponibles en esta
-                categoría.              {" "}
+                Pronto tendremos productos disponibles en esta categoría.
               </p>
             ) : (
               <div className="grid">
                                {" "}
-                {filtered.map((p) => {
+                {filtered.map((p, index) => {
                   const pct = activeDiscount(p),
                     price = promoPrice(p.price, pct);
 
                   return (
-                    <article className="product">
+                    <article className="product" key={p.id}>
                                            {" "}
                       <div className="photo">
                                                {" "}
@@ -1092,6 +1590,11 @@ Quedo pendiente de confirmar envío o entrega.`;
                           <img
                             src={p.image_url}
                             alt={p.name}
+                            loading={index < 4 ? "eager" : "lazy"}
+                            decoding="async"
+                            fetchPriority={index < 2 ? "high" : "auto"}
+                            width="600"
+                            height="700"
                             onClick={() => setImageViewer(p)}
                             style={{ cursor: "zoom-in" }}
                           />
@@ -1151,7 +1654,7 @@ Quedo pendiente de confirmar envío o entrega.`;
               <section>
                                {" "}
                 {cart.map((x) => (
-                  <div className="cartrow">
+                  <div className="cartrow" key={x.key}>
                                        {" "}
                     <div className="cartimg">
                                            {" "}
@@ -1519,81 +2022,70 @@ Quedo pendiente de confirmar envío o entrega.`;
                        {" "}
             {page === "products" && (
               <>
-                               {" "}
-                <button
-                  className="primary"
-                  onClick={() => {
-                    setEdit(null);
-
-                    setForm({
-                      name: "",
-
-                      code: "",
-
-                      description: "",
-
-                      category: "Ropa damas",
-
-                      price: "",
-
-                      image_url: "",
-
-                      sizes: "S,M,L",
-
-                      colors: "Negro,Blanco",
-
-                      stock: "0",
-                    });
-
-                    setModal(true);
-                  }}
-                >
-                                    <Plus /> Nuevo producto                {" "}
-                </button>
-                               {" "}
+                <div className="product-admin-toolbar" style={{display:"flex",gap:12,flexWrap:"wrap",margin:"14px 0"}}>
+                  <input
+                    type="search"
+                    placeholder="Buscar por código o nombre..."
+                    value={adminProductSearch}
+                    onChange={(e) => setAdminProductSearch(e.target.value)}
+                    style={{flex:"1 1 240px",minWidth:0}}
+                  />
+                  <select
+                    value={adminProductCategory}
+                    onChange={(e) => setAdminProductCategory(e.target.value)}
+                    style={{flex:"1 1 200px",minWidth:0}}
+                  >
+                    <option value="">Todas las categorías</option>
+                    {categories.map((category) => (
+                      <option key={category.id} value={category.id}>{category.name}</option>
+                    ))}
+                  </select>
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      setEdit(null);
+                      setVariantStockEdits({});
+                      setForm({name:"",code:"",description:"",category:categories[0]?.name || "",price:"",image_url:"",is_new_collection:false,sizes:"S,M,L",colors:"Negro,Blanco",stock:"0"});
+                      setModal(true);
+                    }}
+                  >
+                    <Plus /> Nuevo producto
+                  </button>
+                </div>
+                <small>{adminFilteredProducts.length} productos encontrados</small>
                 <div className="table">
-                                   {" "}
                   <div className="tr th">
-                                        <span>Producto</span>                   {" "}
-                    <span>Código</span>                   {" "}
-                    <span>Categoría</span>                   {" "}
-                    <span>Precio</span>                    <span>Acciones</span>
-                                     {" "}
+                    <span>Producto</span><span>Código</span><span>Categoría</span><span>Precio</span><span>Acciones</span>
                   </div>
-                                   {" "}
-                  {products.map((p) => (
-                    <div className="tr">
-                                            <span>{p.name}</span>               
-                            <span>{p.code}</span>                     {" "}
-                      <span>{p.categories?.name}</span>                     {" "}
-                      <span>{money(p.price)}</span>                     {" "}
-                      <button
-                        onClick={() => {
-                          setEdit(p);
-
-                          setForm({
-                            ...form,
-
-                            ...p,
-
-                            category: p.categories?.name || "Ropa damas",
-                          });
-
-                          setModal(true);
-                        }}
-                      >
-                                                Editar                    
-                         {" "}
-                      </button>
-                                         {" "}
+                  {adminFilteredProducts.map((p) => (
+                    <div className="tr" key={p.id}>
+                      <span>{p.name}</span>
+                      <span>{p.code}</span>
+                      <span>{p.categories?.name || categories.find((c) => c.id === p.category_id)?.name || "—"}</span>
+                      <span>{money(p.price)}</span>
+                      <button onClick={() => {
+                        const productVariants = variants.filter((v) => String(v.product_id) === String(p.id));
+                        const uniqueSizes = [...new Set(productVariants.map((v) => v.size).filter(Boolean))];
+                        const uniqueColors = [...new Set(productVariants.map((v) => v.color).filter(Boolean))];
+                        const totalStock = productVariants.reduce((total, v) => total + Math.max(0, Number(v.stock) || 0), 0);
+                        setEdit(p);
+                        setVariantStockEdits(Object.fromEntries(productVariants.map((v) => [String(v.id), String(Math.max(0, Number(v.stock) || 0))])));
+                        setForm({
+                          name:p.name || "", code:p.code || "", description:p.description || "",
+                          category:p.categories?.name || categories.find((c) => c.id === p.category_id)?.name || categories[0]?.name || "",
+                          price:String(p.price ?? ""), image_url:p.image_url || "",
+                          is_new_collection:p.is_new_collection ?? false,
+                          sizes:uniqueSizes.join(",") || "Única", colors:uniqueColors.join(",") || "Único",
+                          stock:String(totalStock),
+                        });
+                        setModal(true);
+                      }}>Editar</button>
                     </div>
                   ))}
-                                 {" "}
+                  {adminFilteredProducts.length === 0 && <p className="empty">No se encontraron productos con esos criterios.</p>}
                 </div>
-                             {" "}
               </>
             )}
-                       {" "}
             {page === "categories" && <Categories onCategoriesChange={load} />} 
                      {" "}
             {page === "discounts" && (
@@ -1653,7 +2145,7 @@ Quedo pendiente de confirmar envío o entrega.`;
                     >
                       {[10, 15, 20, 25].map((x) => (
                         <option key={x} value={x}>
-                          {x}%
+                          {x.name}%
                         </option>
                       ))}
                     </select>
@@ -1817,7 +2309,10 @@ Quedo pendiente de confirmar envío o entrega.`;
                 }}
               >
                 {variants
-                  .filter((v) => v.product_id === optionProduct.id)
+                  .filter(
+                    (v) =>
+                      v.product_id === optionProduct.id && Number(v.stock) > 0,
+                  )
                   .map((v) => (
                     <option key={v.id} value={v.id}>
                       {v.sku || "Modelo"} · {v.color || "Sin color"} · Talla{" "}
@@ -1972,7 +2467,7 @@ Quedo pendiente de confirmar envío o entrega.`;
             </label>
                        {" "}
             <label>
-                            Precio              {" "}
+              Precio  {" "}
               <input
                 required
                 type="number"
@@ -1981,6 +2476,19 @@ Quedo pendiente de confirmar envío o entrega.`;
                 onChange={(e) => setForm({ ...form, price: e.target.value })}
               />
                          {" "}
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={!!form.is_new_collection}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    is_new_collection: e.target.checked,
+                  })
+                }
+              />
+              Incluir en Nueva colección
             </label>
                        {" "}
             <label>
@@ -2013,15 +2521,72 @@ Quedo pendiente de confirmar envío o entrega.`;
                          {" "}
             </label>
                        {" "}
-            <label>
-                            Stock inicial por combinación              {" "}
-              <input
-                type="number"
-                value={form.stock}
-                onChange={(e) => setForm({ ...form, stock: e.target.value })}
-              />
-                         {" "}
-            </label>
+            {!edit ? (
+              <label>
+                Stock inicial por combinación
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={form.stock}
+                  onChange={(e) => setForm({ ...form, stock: e.target.value })}
+                />
+                <small>
+                  Esta cantidad se asignará a cada combinación de talla y color
+                  creada.
+                </small>
+              </label>
+            ) : (
+              <section
+                className="variant-stock-editor"
+                style={{ display: "grid", gap: 10, marginTop: 8 }}
+              >
+                <h3>Stock por talla y color</h3>
+                <p>
+                  Modifica individualmente las existencias guardadas en product_variants. Las combinaciones nuevas se crearán con stock 0.
+                </p>
+                {variants
+                  .filter((variant) => String(variant.product_id) === String(edit.id))
+                  .map((variant) => (
+                    <label
+                      key={variant.id}
+                      className="variant-stock-row"
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 110px",
+                        alignItems: "center",
+                        gap: 12,
+                      }}
+                    >
+                      <span>
+                        {variant.size || "Única"} / {variant.color || "Único"}
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={
+                          variantStockEdits[String(variant.id)] ??
+                          String(variant.stock ?? 0)
+                        }
+                        onChange={(e) =>
+                          setVariantStockEdits((current) => ({
+                            ...current,
+                            [String(variant.id)]: e.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+                  ))}
+                {variants.filter((variant) => String(variant.product_id) === String(edit.id))
+                  .length === 0 && (
+                  <small>
+                    Este producto no tiene variantes registradas. No se puede
+                    editar stock hasta crear sus combinaciones.
+                  </small>
+                )}
+              </section>
+            )}
                         <button className="primary">Guardar producto</button>   
                  {" "}
           </form>

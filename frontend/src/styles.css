@@ -4331,3 +4331,184 @@ button:hover:not(:disabled) {
     font-size: 11px;
   }
 }
+
+
+/* BANNER NAVIDEÑO DIVINAS IMPORT */
+.hero.hero-image-banner {
+  display: block !important;
+  position: relative !important;
+  width: 90% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  margin: 26px auto 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  border-radius: 14px !important;
+  background: #492052 !important;
+  line-height: normal !important;
+  box-sizing: border-box !important;
+  flex: none !important;
+}
+
+/* Quitar decoración circular del banner anterior */
+.hero.hero-image-banner::after {
+  display: none !important;
+  content: none !important;
+}
+
+.hero.hero-image-banner .hero-banner-image {
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  max-width: 100% !important;
+  object-fit: contain !important;
+  object-position: center !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* BOTÓN COMPRAR */
+.hero.hero-image-banner .hero-banner-button {
+  position: absolute !important;
+  left: 8% !important;
+  bottom: 5% !important;
+  z-index: 5 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 12px 24px !important;
+  border: none !important;
+  border-radius: 9px !important;
+  background: #ff920d !important;
+  color: #fff !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  cursor: pointer;
+}
+
+/* TABLET */
+@media (max-width: 768px) {
+  .hero.hero-image-banner {
+    width: 94% !important;
+    margin-top: 16px !important;
+  }
+
+  .hero.hero-image-banner .hero-banner-button {
+    left: 8% !important;
+    bottom: 5% !important;
+    padding: 9px 17px !important;
+    font-size: 12px !important;
+  }
+}
+
+/* CELULAR */
+@media (max-width: 480px) {
+  .hero.hero-image-banner {
+    width: 96% !important;
+    margin-top: 10px !important;
+    border-radius: 8px !important;
+  }
+
+  .hero.hero-image-banner .hero-banner-button {
+    left: 8% !important;
+    bottom: 5% !important;
+    padding: 7px 12px !important;
+    font-size: 10px !important;
+    border-radius: 6px !important;
+  }
+}
+
+/* =========================================
+   CORRECCIÓN GENERAL DEL ADMINISTRADOR
+   DIVINAS IMPORT
+========================================= */
+
+/* Evitar desbordamientos horizontales */
+html,
+body,
+#root {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+body {
+  overflow-x: hidden;
+}
+
+/* Contenedor principal del administrador */
+.admin {
+  display: grid !important;
+  grid-template-columns: 245px minmax(0, 1fr) !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+}
+
+/* Contenido de las páginas */
+.admincontent {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  padding: 38px 4vw;
+  overflow-x: auto;
+}
+
+/* Los paneles no deben tener un ancho máximo global */
+.admincontent .panel {
+  width: 100%;
+  max-width: none !important;
+  min-width: 0;
+}
+
+/* Tablas y elementos internos */
+.admincontent > *,
+.admincontent .panel > * {
+  min-width: 0;
+}
+
+/* Tablet */
+@media (max-width: 950px) {
+  .admin {
+    grid-template-columns: 190px minmax(0, 1fr) !important;
+  }
+
+  .admincontent {
+    padding: 25px 20px;
+  }
+}
+
+/* Celular */
+@media (max-width: 650px) {
+  .admin {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .sidebar {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .admincontent {
+    width: 100%;
+    max-width: 100%;
+    padding: 20px 14px;
+    overflow-x: auto;
+  }
+
+  .admincontent .panel {
+    width: 100%;
+    max-width: 100%;
+  }
+}

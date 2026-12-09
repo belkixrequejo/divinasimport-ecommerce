@@ -1,0 +1,312 @@
+
+.inventoryEditOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(30, 15, 35, 0.58);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  overflow-y: auto;
+}
+
+.inventoryEditModal {
+  position: relative;
+  width: 100%;
+  max-width: 540px;
+  max-height: 92vh;
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 16px;
+  padding: 28px;
+  box-shadow: 0 20px 60px rgba(30, 15, 35, 0.22);
+  animation: inventoryEditAppear 0.2s ease;
+}
+
+@keyframes inventoryEditAppear {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.inventoryEditHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 15px;
+  margin-bottom: 22px;
+}
+
+.inventoryEditEyebrow {
+  display: block;
+  color: #91489e;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  margin-bottom: 8px;
+}
+
+.inventoryEditHeader h2 {
+  color: #49234f;
+  font-family: Georgia, serif;
+  font-size: 26px;
+  margin: 0 0 6px;
+}
+
+.inventoryEditHeader p {
+  color: #777;
+  font-size: 12px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.inventoryEditClose {
+  border: none;
+  background: #f6eef8;
+  color: #71377d;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.inventoryEditClose:hover {
+  background: #ead9ef;
+}
+
+.inventoryEditProduct {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  background: #fbf8fc;
+  border: 1px solid #eee3f0;
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 22px;
+}
+
+.inventoryEditImage,
+.inventoryEditImagePlaceholder {
+  width: 105px;
+  height: 105px;
+  object-fit: cover;
+  border-radius: 9px;
+  background: #f0e9f2;
+  flex-shrink: 0;
+}
+
+.inventoryEditImagePlaceholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #91489e;
+}
+
+.inventoryEditProductInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.inventoryEditProductInfo h3 {
+  color: #49234f;
+  font-size: 16px;
+  margin: 0;
+}
+
+.inventoryEditProductInfo span {
+  color: #777;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.inventoryEditProductInfo strong {
+  color: #49234f;
+}
+
+.inventoryEditFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 17px;
+}
+
+.inventoryEditFields label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #49234f;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.inventoryEditFields input {
+  width: 100%;
+  min-width: 0;
+  height: 43px;
+  border: 1px solid #e3d5e8;
+  border-radius: 8px;
+  padding: 0 12px;
+  color: #342139;
+  background: #fff;
+  font-size: 13px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.inventoryEditFields input:focus {
+  border-color: #91489e;
+  box-shadow: 0 0 0 3px rgba(145, 72, 158, 0.1);
+}
+
+.inventoryEditStockField {
+  grid-column: 1 / -1;
+}
+
+.inventoryEditStockField input {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.inventoryEditStockField small {
+  color: #888;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.inventoryEditError {
+  background: #fff0f0;
+  border: 1px solid #f2caca;
+  color: #b42318;
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 12px;
+  margin-top: 18px;
+}
+
+.inventoryEditActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 25px;
+}
+
+.inventoryEditActions button {
+  min-height: 42px;
+  border-radius: 8px;
+  padding: 0 18px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: 0.2s;
+}
+
+.inventoryEditCancel {
+  background: #f5f0f6;
+  border: 1px solid #eaddec;
+  color: #63356c;
+}
+
+.inventoryEditSave {
+  background: #91489e;
+  border: 1px solid #91489e;
+  color: #fff;
+}
+
+.inventoryEditSave:hover {
+  background: #71377d;
+}
+
+.inventoryEditActions button:disabled,
+.inventoryEditClose:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 560px) {
+  .inventoryEditOverlay {
+    align-items: flex-start;
+    padding: 12px;
+  }
+
+  .inventoryEditModal {
+    margin: auto 0;
+    padding: 20px;
+    max-height: 95vh;
+  }
+
+  .inventoryEditHeader h2 {
+    font-size: 22px;
+  }
+
+  .inventoryEditProduct {
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .inventoryEditImage,
+  .inventoryEditImagePlaceholder {
+    width: 82px;
+    height: 82px;
+  }
+
+  .inventoryEditProductInfo h3 {
+    font-size: 14px;
+  }
+
+  .inventoryEditFields {
+    grid-template-columns: 1fr;
+  }
+
+  .inventoryEditStockField {
+    grid-column: auto;
+  }
+
+  .inventoryEditActions {
+    flex-direction: column-reverse;
+  }
+
+  .inventoryEditActions button {
+    width: 100%;
+  }
+}
+
+.inventoryRowActions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.inventoryRowActions .inventoryAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .inventoryRowActions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inventoryRowActions .inventoryAction {
+    width: 100%;
+  }
+}
