@@ -366,14 +366,12 @@ function App() {
             )
           : [];
 
-        // Mostrar todos los productos activos de la categoría,
-        // aunque no tengan variantes registradas o stock disponible.
-        // Las variantes se conservan para los productos que sí las tengan.
         result = {
           products: rows,
           variants: variantRows,
           queriedProductIds: ids.map(String),
         };
+
         writeStoreCache(cacheKey, result);
       }
 
@@ -392,12 +390,15 @@ function App() {
             product.is_new_collection === true ||
             String(product.category_id) !== String(category.id),
         );
+
         const merged = new Map(
           keep.map((product) => [String(product.id), product]),
         );
+
         resultProducts.forEach((product) =>
           merged.set(String(product.id), product),
         );
+
         return [...merged.values()];
       });
 
@@ -405,12 +406,15 @@ function App() {
         const keep = current.filter(
           (variant) => !queriedIds.has(String(variant.product_id)),
         );
+
         const merged = new Map(
           keep.map((variant) => [String(variant.id), variant]),
         );
+
         resultVariants.forEach((variant) =>
           merged.set(String(variant.id), variant),
         );
+
         return [...merged.values()];
       });
     } catch (error) {
@@ -418,6 +422,14 @@ function App() {
       setMessage(`No se pudieron cargar los productos de ${category.name}.`);
     } finally {
       setCategoryLoading(false);
+
+      // Regresa al inicio del catálogo al seleccionar una categoría.
+      requestAnimationFrame(() => {
+        document.getElementById("catalogo")?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
     }
   }
 
@@ -516,10 +528,11 @@ function App() {
 
       return (
         String(product.category_id) === String(selectedCategory.id) &&
+        stockProductIds.has(String(product.id)) &&
         text.includes(search)
       );
     });
-  }, [products, selectedCategory, query]);
+  }, [products, selectedCategory, query, stockProductIds]);
 
   // Las categorías vienen directamente de la tabla categories.
   const availableCategories = useMemo(
