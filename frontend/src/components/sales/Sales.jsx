@@ -48,10 +48,41 @@ export default function Sales() {
     }
   };
 
+  // Índice de clientes para encontrar rápidamente sus datos.
   const customerById = useMemo(
     () => new Map(customers.map((customer) => [customer.id, customer])),
     [customers]
   );
+
+  // ==========================================
+  // RESUMEN: ÚNICAMENTE EL MES ACTUAL
+  // ==========================================
+
+  const currentMonthSales = useMemo(() => {
+    const now = new Date();
+    const currentMonth = now.getMonth();
+    const currentYear = now.getFullYear();
+
+    return sales.filter((sale) => {
+      if (!sale.created_at) return false;
+
+      const saleDate = new Date(sale.created_at);
+
+      return (
+        saleDate.getMonth() === currentMonth &&
+        saleDate.getFullYear() === currentYear
+      );
+    });
+  }, [sales]);
+
+  const totalSales = currentMonthSales.reduce(
+    (sum, sale) => sum + Number(sale.total || 0),
+    0
+  );
+
+  // ==========================================
+  // LISTADO: TODO EL HISTORIAL DE VENTAS
+  // ==========================================
 
   const filteredSales = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -59,6 +90,8 @@ export default function Sales() {
     return sales.filter((sale) => {
       const customer = customerById.get(sale.customer_id);
 
+      // Búsqueda por número, pago, referencia,
+      // nombre del cliente o teléfono.
       const matchesSearch =
         !term ||
         [
@@ -71,28 +104,42 @@ export default function Sales() {
           String(value || "").toLowerCase().includes(term)
         );
 
-      const saleDate = sale.created_at
-        ? new Date(sale.created_at).toISOString().slice(0, 10)
-        : "";
+      // Fecha local para evitar desplazamientos
+      // de día por diferencias de zona horaria.
+      let saleDateString = "";
 
-      const matchesFrom = !dateFrom || saleDate >= dateFrom;
-      const matchesTo = !dateTo || saleDate <= dateTo;
+      if (sale.created_at) {
+        const saleDate = new Date(sale.created_at);
+
+        if (!Number.isNaN(saleDate.getTime())) {
+          const year = saleDate.getFullYear();
+          const month = String(saleDate.getMonth() + 1).padStart(2, "0");
+          const day = String(saleDate.getDate()).padStart(2, "0");
+
+          saleDateString = `${year}-${month}-${day}`;
+        }
+      }
+
+      const matchesFrom = !dateFrom || saleDateString >= dateFrom;
+      const matchesTo = !dateTo || saleDateString <= dateTo;
 
       return matchesSearch && matchesFrom && matchesTo;
     });
   }, [sales, customerById, search, dateFrom, dateTo]);
 
-  const totalSales = sales.reduce(
-    (sum, sale) => sum + Number(sale.total || 0),
-    0
-  );
-
+  // Total de todas las ventas que aparecen
+  // después de aplicar los filtros generales.
   const filteredTotal = filteredSales.reduce(
     (sum, sale) => sum + Number(sale.total || 0),
     0
   );
 
   const money = (value) => `$${Number(value || 0).toFixed(2)}`;
+
+  const currentMonthName = new Intl.DateTimeFormat("es-EC", {
+    month: "long",
+    year: "numeric",
+  }).format(new Date());
 
   return (
     <div className="salesContainer">
@@ -120,14 +167,15 @@ export default function Sales() {
         </div>
       </div>
 
+      {/* RESUMEN DEL MES ACTUAL */}
       <div className="salesSummary">
         <div className="salesSummaryCard">
-          <span>Total de ventas</span>
-          <strong>{sales.length}</strong>
+          <span>Ventas del mes</span>
+          <strong>{currentMonthSales.length}</strong>
         </div>
 
         <div className="salesSummaryCard">
-          <span>Facturación acumulada</span>
+          <span>Facturación del mes</span>
           <strong>{money(totalSales)}</strong>
         </div>
 
@@ -142,6 +190,11 @@ export default function Sales() {
         </div>
       </div>
 
+      <small className="salesMonthLabel">
+        Resumen mensual: {currentMonthName}
+      </small>
+
+      {/* FILTROS GENERALES DEL HISTORIAL */}
       <div className="salesFilters">
         <input
           type="search"
@@ -180,13 +233,14 @@ export default function Sales() {
         </button>
       </div>
 
+      {/* LISTADO COMPLETO DE VENTAS */}
       {loading ? (
         <p className="salesMessage">Cargando ventas...</p>
       ) : filteredSales.length === 0 ? (
         <div className="salesEmpty">
           <h3>No hay ventas para mostrar</h3>
           <p>
-            Puedes registrar una venta directa con el botón Nueva venta.
+            No se encontraron ventas con los criterios seleccionados.
           </p>
         </div>
       ) : (
@@ -202,6 +256,7 @@ export default function Sales() {
         </div>
       )}
 
+      {/* DETALLE DE VENTA */}
       {selectedSale && (
         <SaleDetail
           sale={selectedSale}
@@ -210,6 +265,7 @@ export default function Sales() {
         />
       )}
 
+      {/* REGISTRAR NUEVA VENTA */}
       {showSaleForm && (
         <SaleForm
           onClose={() => setShowSaleForm(false)}
