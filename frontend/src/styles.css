@@ -176,11 +176,11 @@ button {
   color: var(--muted);
 }
 .store {
+  display: block;
   width: 90%;
+  max-width: 1600px;
+  min-width: 0;
   margin: 0 auto 70px;
-  display: grid;
-  grid-template-columns: 220px 1fr;
-  gap: 38px;
 }
 .filters {
   border-right: 1px solid var(--line);
@@ -4511,4 +4511,98 @@ body {
     width: 100%;
     max-width: 100%;
   }
+}
+.category-chips {
+  position: sticky;
+  top: 48px;
+  z-index: 1000;
+
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  justify-content: flex-start;
+  align-items: center;
+
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box;
+
+  gap: 10px;
+  padding: 12px 16px;
+  margin: 0;
+
+  overflow-x: auto !important;
+  overflow-y: hidden;
+
+  background: #fff;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.category-chips .category-chip {
+  display: inline-flex;
+  flex: 0 0 auto !important;
+
+  min-width: 125px;
+  min-height: 48px;
+  padding: 12px 20px;
+
+  white-space: nowrap;
+  font-size: 14px !important;
+}
+/* Menú principal */
+.top nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(15px, 4vw, 45px);
+  flex: 1;
+}
+
+/* Botones del menú */
+.top nav button {
+  background: transparent;
+  border: none;
+  color: #884798;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 12px 10px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.top nav button:hover {
+  color: #e58a28;
+}
+
+/* Responsive */
+@media (max-width: 650px) {
+  .top nav {
+    display: none;
+  }
+}
+/* CENTRAR TÍTULO NUEVA COLECCIÓN */
+#nueva-coleccion {
+  width: 100% !important;
+  display: block !important;
+  text-align: center !important;
+}
+
+#nueva-coleccion .featured-heading {
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  margin: 0 auto 22px !important;
+}
+
+#nueva-coleccion .featured-heading span,
+#nueva-coleccion .featured-heading h2,
+#nueva-coleccion .featured-heading small {
+  display: block;
+  width: 100%;
+  text-align: center !important;
 }

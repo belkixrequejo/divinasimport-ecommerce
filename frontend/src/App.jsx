@@ -204,7 +204,12 @@ function App() {
               .order("id"),
           ),
           fetchAllRows(() =>
-            supabase.from("categories").select("*").order("name").order("id"),
+            supabase
+              .from("categories")
+              .select("*")
+              .eq("is_active", true)
+              .order("name")
+              .order("id"),
           ),
           fetchAllRows(() =>
             supabase
@@ -494,7 +499,9 @@ function App() {
   // El catálogo filtra por el ID real de la categoría, igual que producción.
   // No depende de la relación categories(name), que puede venir nula en Supabase.
   const selectedCategory =
-    categories.find((category) => category.name === cat) || null;
+    categories.find(
+      (category) => category.is_active === true && category.name === cat,
+    ) || null;
 
   const filtered = useMemo(() => {
     if (!selectedCategory) return [];
@@ -518,6 +525,7 @@ function App() {
   const availableCategories = useMemo(
     () =>
       categories
+        .filter((category) => category.is_active === true)
         .slice()
         .sort((a, b) => (a.name || "").localeCompare(b.name || "", "es")),
     [categories],
@@ -527,10 +535,11 @@ function App() {
   const adminFilteredProducts = useMemo(() => {
     const term = adminProductSearch.toLocaleLowerCase("es").trim();
     return products.filter((product) => {
-      const matchesCategory = !adminProductCategory ||
+      const matchesCategory =
+        !adminProductCategory ||
         String(product.category_id) === String(adminProductCategory);
-      const searchable = `${product.name || ""} ${product.code || ""}`
-        .toLocaleLowerCase("es");
+      const searchable =
+        `${product.name || ""} ${product.code || ""}`.toLocaleLowerCase("es");
       return matchesCategory && searchable.includes(term);
     });
   }, [products, adminProductSearch, adminProductCategory]);
@@ -674,7 +683,11 @@ function App() {
       alert("Selecciona una categoría válida.");
       return;
     }
-    if (!form.name.trim() || !form.code.trim() || !Number.isFinite(Number(form.price))) {
+    if (
+      !form.name.trim() ||
+      !form.code.trim() ||
+      !Number.isFinite(Number(form.price))
+    ) {
       alert("Completa el nombre, código y precio del producto.");
       return;
     }
@@ -692,7 +705,12 @@ function App() {
 
     // Guardar primero la ficha general del producto.
     const res = edit
-      ? await supabase.from("products").update(payload).eq("id", edit.id).select().single()
+      ? await supabase
+          .from("products")
+          .update(payload)
+          .eq("id", edit.id)
+          .select()
+          .single()
       : await supabase.from("products").insert(payload).select().single();
 
     if (res.error) {
@@ -701,9 +719,14 @@ function App() {
     }
 
     const product = res.data;
-    const unique = (value, fallback) => [...new Set(
-      (value || fallback).split(",").map((item) => item.trim()).filter(Boolean),
-    )];
+    const unique = (value, fallback) => [
+      ...new Set(
+        (value || fallback)
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean),
+      ),
+    ];
     const sizes = unique(form.sizes, "Única");
     const colors = unique(form.colors, "Único");
     if (!sizes.length || !colors.length) {
@@ -722,7 +745,10 @@ function App() {
       return;
     }
 
-    const normalize = (value) => String(value || "").trim().toLocaleLowerCase("es");
+    const normalize = (value) =>
+      String(value || "")
+        .trim()
+        .toLocaleLowerCase("es");
     const existing = existingVariants || [];
     const byCombination = new Map();
     existing.forEach((variant) => {
@@ -740,12 +766,16 @@ function App() {
         const current = byCombination.get(key);
         if (current) {
           // Mantener ID/SKU existentes y actualizar solo el stock editado.
-          const stockValue = variantStockEdits[String(current.id)] ?? current.stock ?? 0;
+          const stockValue =
+            variantStockEdits[String(current.id)] ?? current.stock ?? 0;
           const stock = Math.max(0, Math.floor(Number(stockValue) || 0));
           if (stock !== Number(current.stock || 0)) {
             updates.push(
-              supabase.from("product_variants").update({ stock })
-                .eq("id", current.id).eq("product_id", product.id),
+              supabase
+                .from("product_variants")
+                .update({ stock })
+                .eq("id", current.id)
+                .eq("product_id", product.id),
             );
           }
         } else {
@@ -769,9 +799,13 @@ function App() {
     }
 
     if (inserts.length) {
-      const { error: insertError } = await supabase.from("product_variants").insert(inserts);
+      const { error: insertError } = await supabase
+        .from("product_variants")
+        .insert(inserts);
       if (insertError) {
-        alert(`No se pudieron crear las nuevas variantes: ${insertError.message}`);
+        alert(
+          `No se pudieron crear las nuevas variantes: ${insertError.message}`,
+        );
         return;
       }
     }
@@ -1332,17 +1366,27 @@ Quedo pendiente de confirmar envío o entrega.`;
         @keyframes divinasSkeleton{to{background-position:-200% 0}}
         @media(prefers-reduced-motion:reduce){.skeleton-image,.skeleton-line{animation:none}}
 
+
+        .category-chips{position:sticky;top:64px;z-index:30;display:flex;align-items:center;gap:10px;width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:10px 8px 14px;margin:0 0 22px;background:rgba(255,255,255,.97);backdrop-filter:blur(10px);scrollbar-width:thin;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;box-sizing:border-box}
+        .category-chips::-webkit-scrollbar{height:4px}.category-chips::-webkit-scrollbar-thumb{background:#d8c3df;border-radius:99px}
+        .category-chip{flex:0 0 auto;min-height:44px;padding:11px 18px;border:1px solid transparent;border-radius:13px;color:#fff;font-size:14px;font-weight:700;letter-spacing:.1px;cursor:pointer;white-space:nowrap;box-shadow:0 3px 10px rgba(73,37,82,.10);transition:transform .18s ease,box-shadow .18s ease;scroll-snap-align:start;max-width: min(72vw, 220px);overflow:hidden;text-overflow:ellipsis}
+        .category-chip:hover{transform:translateY(-2px);box-shadow:0 6px 15px rgba(73,37,82,.16)}.category-chip.active{outline:3px solid rgba(136,71,152,.22);outline-offset:2px;filter:saturate(1.12)}
+        .category-chip-0{background:#884798}.category-chip-1{background:#e58a28}.category-chip-2{background:#3976a8}.category-chip-3{background:#c65b88}.category-chip-4{background:#398b78}.category-chip-5{background:#6653a6}
+        .catalog{width:100%;min-width:0;margin:0 0 30px}.catalog .search{margin-bottom:18px}
+        @media(max-width:600px){.category-chips{gap:8px;margin-bottom:16px;padding-top:8px}.category-chip{min-height:40px;padding:10px 14px;font-size:13px;border-radius:11px}.catalog .sectionhead{gap:8px}}
+
         /* Nueva colección independiente y responsive */
         .featured-collection{grid-column:1/-1;width:100%;min-width:0;margin:0 0 30px}
-        .featured-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:0 0 18px}
+        .featured-heading{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:0 0 18px}
         .featured-heading span{color:#ff920d;font-size:10px;font-weight:800;letter-spacing:2.5px}
-        .featured-heading h2{margin:6px 0 0;color:#884798;font-family:Georgia,serif;font-size:clamp(23px,3vw,32px)}
+        .featured-heading h2{margin:0;color:#884798;font-family:Georgia,serif;font-size:clamp(23px,3vw,32px);line-height:1.15}
         .featured-heading>small{color:#88778d;white-space:nowrap}
         .featured-collection .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
         .featured-collection .product,.catalog .product{min-width:0}
         .featured-collection .photo img,.catalog .photo img{display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover}
         @media(max-width:768px){.featured-collection .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.featured-heading h2{font-size:25px}}
-        @media(max-width:420px){.featured-heading{align-items:flex-start}.featured-heading>small{font-size:11px}}
+        @media(max-width:600px){.category-chips{top:56px;gap:8px;margin-bottom:14px;padding:8px 6px 12px}.category-chip{min-height:40px;padding:9px 13px;font-size:12px;border-radius:10px;max-width:68vw}.featured-heading h2{font-size:clamp(22px,7vw,27px)}.featured-heading span{font-size:9px;letter-spacing:2px}}
+        @media(max-width:360px){.category-chips{gap:6px}.category-chip{padding:8px 11px;font-size:11px}}
       `}</style>
            {" "}
       <header className="top">
@@ -1353,6 +1397,8 @@ Quedo pendiente de confirmar envío o entrega.`;
             if (admin) {
               setSidebarOpen(!sidebarOpen);
             } else {
+              setCat("");
+              setQuery("");
               setPage("store");
             }
           }}
@@ -1365,7 +1411,8 @@ Quedo pendiente de confirmar envío o entrega.`;
           <button
             onClick={() => {
               setAdmin(false);
-
+              setCat("");
+              setQuery("");
               setPage("store");
             }}
           >
@@ -1375,6 +1422,7 @@ Quedo pendiente de confirmar envío o entrega.`;
           <button
             onClick={() => {
               setAdmin(false);
+              setCat("");
               setPage("store");
               setQuery("");
               window.setTimeout(() => {
@@ -1429,19 +1477,139 @@ Quedo pendiente de confirmar envío o entrega.`;
               Comprar ahora
             </button>
           </section>
-                   {" "}
-          <section className="intro">
-                        <span>ESTILO PARA CADA DÍA</span>           {" "}
-            <h2>Nueva colección</h2>           {" "}
-          </section>
-                 {" "}
+                           {" "}
         </>
       )}
            {" "}
       {!admin && page === "store" && (
         <main id="catalogo" className="store">
+          <nav className="category-chips" aria-label="Categorías">
+            {availableCategories.map((category, index) => (
+              <button
+                key={category.id}
+                type="button"
+                className={`category-chip category-chip-${index % 6} ${cat === category.name ? "active" : ""}`}
+                aria-pressed={cat === category.name}
+                onClick={() => loadCategory(category)}
+              >
+                {category.name}
+              </button>
+            ))}
+          </nav>
+          {cat && (
+            <section className="catalog">
+                         {" "}
+              <div className="search">
+                              <Search />             {" "}
+                <input
+                  placeholder="¿Qué estás buscando?"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                           {" "}
+              </div>
+                         {" "}
+              <div className="sectionhead">
+                             {" "}
+                <div>
+                                  <small>DIVINAS IMPORT</small>               {" "}
+                  <h2>{cat || "Explora nuestras categorías"}</h2>           
+                   {" "}
+                </div>
+                              <span>{filtered.length} productos</span>         
+                 {" "}
+              </div>
+                         {" "}
+              {categoryLoading ? (
+                <div className="grid">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <div
+                      className="product-skeleton"
+                      key={`category-skeleton-${i}`}
+                    >
+                      <div className="skeleton-image" />
+                      <div className="skeleton-line" />
+                      <div className="skeleton-line short" />
+                    </div>
+                  ))}
+                </div>
+              ) : !cat ? (
+                <p className="empty">
+                  Selecciona una categoría para ver sus productos.
+                </p>
+              ) : !filtered.length ? (
+                <p className="empty">
+                  Pronto tendremos productos disponibles en esta categoría.
+                </p>
+              ) : (
+                <div className="grid">
+                                 {" "}
+                  {filtered.map((p, index) => {
+                    const pct = activeDiscount(p),
+                      price = promoPrice(p.price, pct);
+
+                    return (
+                      <article className="product" key={p.id}>
+                                             {" "}
+                        <div className="photo">
+                                                 {" "}
+                          {pct > 0 && <label className="sale">-{pct}%</label>} 
+                                               {" "}
+                          {p.image_url ? (
+                            <img
+                              src={p.image_url}
+                              alt={p.name}
+                              loading={index < 4 ? "eager" : "lazy"}
+                              decoding="async"
+                              fetchPriority={index < 2 ? "high" : "auto"}
+                              width="600"
+                              height="700"
+                              onClick={() => setImageViewer(p)}
+                              style={{ cursor: "zoom-in" }}
+                            />
+                          ) : (
+                            <div className="placeholder">DIVINAS</div>
+                          )}
+                                                 {" "}
+                          <button
+                            className="quick"
+                            onClick={() => openProductOptions(p)}
+                          >
+                                                      Seleccionar opciones      
+                                             {" "}
+                          </button>
+                                               {" "}
+                        </div>
+                                              <h3>{p.name}</h3>                 
+                            <small>{p.code}</small>                     {" "}
+                        <div className="prices">
+                                                 {" "}
+                          {pct > 0 && <del>{money(p.price)}</del>}             
+                                    <b>{money(price)}</b>                   
+                           {" "}
+                        </div>
+                                             {" "}
+                        <button
+                          className="add"
+                          onClick={() => openProductOptions(p)}
+                        >
+                                                  Añadir <Plus size={15} />     
+                                         {" "}
+                        </button>
+                                           {" "}
+                      </article>
+                    );
+                  })}
+                               {" "}
+                </div>
+              )}
+                       {" "}
+            </section>
+          )}
           <section className="featured-collection" id="nueva-coleccion">
             <div className="featured-heading">
+              <span>ESTILO PARA CADA DÍA</span>
+              <h2>Nueva colección</h2>
               <small>{newCollectionProducts.length} productos</small>
             </div>
 
@@ -1510,132 +1678,7 @@ Quedo pendiente de confirmar envío o entrega.`;
               </div>
             )}
           </section>
-          <aside className="filters">
-                       {" "}
-            <h3>
-                            <Filter size={17} /> Categorías            {" "}
-            </h3>
-                       {" "}
-            {availableCategories.map((x) => (
-              <button
-                key={x.id}
-                className={cat === x.name ? "selected" : ""}
-                onClick={() => loadCategory(x)}
-              >
-                                {x.name}             {" "}
-              </button>
-            ))}
-                     {" "}
-          </aside>
                    {" "}
-          <section className="catalog">
-                       {" "}
-            <div className="search">
-                            <Search />             {" "}
-              <input
-                placeholder="¿Qué estás buscando?"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-                         {" "}
-            </div>
-                       {" "}
-            <div className="sectionhead">
-                           {" "}
-              <div>
-                                <small>DIVINAS IMPORT</small>               {" "}
-                <h2>{cat || "Explora nuestras categorías"}</h2>           
-                 {" "}
-              </div>
-                            <span>{filtered.length} productos</span>         
-               {" "}
-            </div>
-                       {" "}
-            {categoryLoading ? (
-              <div className="grid">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div
-                    className="product-skeleton"
-                    key={`category-skeleton-${i}`}
-                  >
-                    <div className="skeleton-image" />
-                    <div className="skeleton-line" />
-                    <div className="skeleton-line short" />
-                  </div>
-                ))}
-              </div>
-            ) : !cat ? (
-              <p className="empty">
-                Selecciona una categoría para ver sus productos.
-              </p>
-            ) : !filtered.length ? (
-              <p className="empty">
-                Pronto tendremos productos disponibles en esta categoría.
-              </p>
-            ) : (
-              <div className="grid">
-                               {" "}
-                {filtered.map((p, index) => {
-                  const pct = activeDiscount(p),
-                    price = promoPrice(p.price, pct);
-
-                  return (
-                    <article className="product" key={p.id}>
-                                           {" "}
-                      <div className="photo">
-                                               {" "}
-                        {pct > 0 && <label className="sale">-{pct}%</label>}   
-                                           {" "}
-                        {p.image_url ? (
-                          <img
-                            src={p.image_url}
-                            alt={p.name}
-                            loading={index < 4 ? "eager" : "lazy"}
-                            decoding="async"
-                            fetchPriority={index < 2 ? "high" : "auto"}
-                            width="600"
-                            height="700"
-                            onClick={() => setImageViewer(p)}
-                            style={{ cursor: "zoom-in" }}
-                          />
-                        ) : (
-                          <div className="placeholder">DIVINAS</div>
-                        )}
-                                               {" "}
-                        <button
-                          className="quick"
-                          onClick={() => openProductOptions(p)}
-                        >
-                                                    Seleccionar opciones        
-                                         {" "}
-                        </button>
-                                             {" "}
-                      </div>
-                                            <h3>{p.name}</h3>                   
-                        <small>{p.code}</small>                     {" "}
-                      <div className="prices">
-                                               {" "}
-                        {pct > 0 && <del>{money(p.price)}</del>}               
-                                <b>{money(price)}</b>                     {" "}
-                      </div>
-                                           {" "}
-                      <button
-                        className="add"
-                        onClick={() => openProductOptions(p)}
-                      >
-                                                Añadir <Plus size={15} />       
-                                     {" "}
-                      </button>
-                                         {" "}
-                    </article>
-                  );
-                })}
-                             {" "}
-              </div>
-            )}
-                     {" "}
-          </section>
-                 {" "}
         </main>
       )}
            {" "}
@@ -2022,22 +2065,32 @@ Quedo pendiente de confirmar envío o entrega.`;
                        {" "}
             {page === "products" && (
               <>
-                <div className="product-admin-toolbar" style={{display:"flex",gap:12,flexWrap:"wrap",margin:"14px 0"}}>
+                <div
+                  className="product-admin-toolbar"
+                  style={{
+                    display: "flex",
+                    gap: 12,
+                    flexWrap: "wrap",
+                    margin: "14px 0",
+                  }}
+                >
                   <input
                     type="search"
                     placeholder="Buscar por código o nombre..."
                     value={adminProductSearch}
                     onChange={(e) => setAdminProductSearch(e.target.value)}
-                    style={{flex:"1 1 240px",minWidth:0}}
+                    style={{ flex: "1 1 240px", minWidth: 0 }}
                   />
                   <select
                     value={adminProductCategory}
                     onChange={(e) => setAdminProductCategory(e.target.value)}
-                    style={{flex:"1 1 200px",minWidth:0}}
+                    style={{ flex: "1 1 200px", minWidth: 0 }}
                   >
                     <option value="">Todas las categorías</option>
                     {categories.map((category) => (
-                      <option key={category.id} value={category.id}>{category.name}</option>
+                      <option key={category.id} value={category.id}>
+                        {category.name}
+                      </option>
                     ))}
                   </select>
                   <button
@@ -2045,44 +2098,108 @@ Quedo pendiente de confirmar envío o entrega.`;
                     onClick={() => {
                       setEdit(null);
                       setVariantStockEdits({});
-                      setForm({name:"",code:"",description:"",category:categories[0]?.name || "",price:"",image_url:"",is_new_collection:false,sizes:"S,M,L",colors:"Negro,Blanco",stock:"0"});
+                      setForm({
+                        name: "",
+                        code: "",
+                        description: "",
+                        category: categories[0]?.name || "",
+                        price: "",
+                        image_url: "",
+                        is_new_collection: false,
+                        sizes: "S,M,L",
+                        colors: "Negro,Blanco",
+                        stock: "0",
+                      });
                       setModal(true);
                     }}
                   >
                     <Plus /> Nuevo producto
                   </button>
                 </div>
-                <small>{adminFilteredProducts.length} productos encontrados</small>
+                <small>
+                  {adminFilteredProducts.length} productos encontrados
+                </small>
                 <div className="table">
                   <div className="tr th">
-                    <span>Producto</span><span>Código</span><span>Categoría</span><span>Precio</span><span>Acciones</span>
+                    <span>Producto</span>
+                    <span>Código</span>
+                    <span>Categoría</span>
+                    <span>Precio</span>
+                    <span>Acciones</span>
                   </div>
                   {adminFilteredProducts.map((p) => (
                     <div className="tr" key={p.id}>
                       <span>{p.name}</span>
                       <span>{p.code}</span>
-                      <span>{p.categories?.name || categories.find((c) => c.id === p.category_id)?.name || "—"}</span>
+                      <span>
+                        {p.categories?.name ||
+                          categories.find((c) => c.id === p.category_id)
+                            ?.name ||
+                          "—"}
+                      </span>
                       <span>{money(p.price)}</span>
-                      <button onClick={() => {
-                        const productVariants = variants.filter((v) => String(v.product_id) === String(p.id));
-                        const uniqueSizes = [...new Set(productVariants.map((v) => v.size).filter(Boolean))];
-                        const uniqueColors = [...new Set(productVariants.map((v) => v.color).filter(Boolean))];
-                        const totalStock = productVariants.reduce((total, v) => total + Math.max(0, Number(v.stock) || 0), 0);
-                        setEdit(p);
-                        setVariantStockEdits(Object.fromEntries(productVariants.map((v) => [String(v.id), String(Math.max(0, Number(v.stock) || 0))])));
-                        setForm({
-                          name:p.name || "", code:p.code || "", description:p.description || "",
-                          category:p.categories?.name || categories.find((c) => c.id === p.category_id)?.name || categories[0]?.name || "",
-                          price:String(p.price ?? ""), image_url:p.image_url || "",
-                          is_new_collection:p.is_new_collection ?? false,
-                          sizes:uniqueSizes.join(",") || "Única", colors:uniqueColors.join(",") || "Único",
-                          stock:String(totalStock),
-                        });
-                        setModal(true);
-                      }}>Editar</button>
+                      <button
+                        onClick={() => {
+                          const productVariants = variants.filter(
+                            (v) => String(v.product_id) === String(p.id),
+                          );
+                          const uniqueSizes = [
+                            ...new Set(
+                              productVariants
+                                .map((v) => v.size)
+                                .filter(Boolean),
+                            ),
+                          ];
+                          const uniqueColors = [
+                            ...new Set(
+                              productVariants
+                                .map((v) => v.color)
+                                .filter(Boolean),
+                            ),
+                          ];
+                          const totalStock = productVariants.reduce(
+                            (total, v) =>
+                              total + Math.max(0, Number(v.stock) || 0),
+                            0,
+                          );
+                          setEdit(p);
+                          setVariantStockEdits(
+                            Object.fromEntries(
+                              productVariants.map((v) => [
+                                String(v.id),
+                                String(Math.max(0, Number(v.stock) || 0)),
+                              ]),
+                            ),
+                          );
+                          setForm({
+                            name: p.name || "",
+                            code: p.code || "",
+                            description: p.description || "",
+                            category:
+                              p.categories?.name ||
+                              categories.find((c) => c.id === p.category_id)
+                                ?.name ||
+                              categories[0]?.name ||
+                              "",
+                            price: String(p.price ?? ""),
+                            image_url: p.image_url || "",
+                            is_new_collection: p.is_new_collection ?? false,
+                            sizes: uniqueSizes.join(",") || "Única",
+                            colors: uniqueColors.join(",") || "Único",
+                            stock: String(totalStock),
+                          });
+                          setModal(true);
+                        }}
+                      >
+                        Editar
+                      </button>
                     </div>
                   ))}
-                  {adminFilteredProducts.length === 0 && <p className="empty">No se encontraron productos con esos criterios.</p>}
+                  {adminFilteredProducts.length === 0 && (
+                    <p className="empty">
+                      No se encontraron productos con esos criterios.
+                    </p>
+                  )}
                 </div>
               </>
             )}
@@ -2543,10 +2660,14 @@ Quedo pendiente de confirmar envío o entrega.`;
               >
                 <h3>Stock por talla y color</h3>
                 <p>
-                  Modifica individualmente las existencias guardadas en product_variants. Las combinaciones nuevas se crearán con stock 0.
+                  Modifica individualmente las existencias guardadas en
+                  product_variants. Las combinaciones nuevas se crearán con
+                  stock 0.
                 </p>
                 {variants
-                  .filter((variant) => String(variant.product_id) === String(edit.id))
+                  .filter(
+                    (variant) => String(variant.product_id) === String(edit.id),
+                  )
                   .map((variant) => (
                     <label
                       key={variant.id}
@@ -2578,8 +2699,9 @@ Quedo pendiente de confirmar envío o entrega.`;
                       />
                     </label>
                   ))}
-                {variants.filter((variant) => String(variant.product_id) === String(edit.id))
-                  .length === 0 && (
+                {variants.filter(
+                  (variant) => String(variant.product_id) === String(edit.id),
+                ).length === 0 && (
                   <small>
                     Este producto no tiene variantes registradas. No se puede
                     editar stock hasta crear sus combinaciones.
