@@ -7,8 +7,29 @@ import { createClient } from "@supabase/supabase-js";
 
 const app = express();
 
+const allowedOrigins = (process.env.FRONTEND_URL || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error(`Origen no permitido: ${origin}`));
+    },
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "apikey", "x-client-info"],
+    credentials: true,
+    optionsSuccessStatus: 204,
+  }),
+);
+
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
-app.use(cors({ origin: process.env.FRONTEND_URL?.split(",") || true }));
+//app.use(cors({ origin: process.env.FRONTEND_URL?.split(",") || true }));
 app.use(express.json({ limit: "3mb" }));
 app.use(morgan("dev"));
 
