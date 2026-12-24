@@ -187,8 +187,12 @@ app.post("/api/store/orders", async (req, res) => {
 // ========================================
 
 async function normalizeContraEntregaItems(items, collectionType) {
+  // Pago anticipado: permitir descuentos de liquidación.
   if (collectionType !== "CONTRA_ENTREGA") {
-    return items;
+    return items.map((item) => ({
+      ...item,
+      apply_sale_discount: true,
+    }));
   }
 
   const productIds = [
@@ -220,6 +224,7 @@ async function normalizeContraEntregaItems(items, collectionType) {
       unit_price: regularPrice,
       regular_unit_price: regularPrice,
       discount_percent: 0,
+      apply_sale_discount: false,
     };
   });
 }

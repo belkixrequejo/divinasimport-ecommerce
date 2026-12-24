@@ -1,0 +1,662 @@
+.liquidation-page,
+.liquidation-page * {
+  box-sizing: border-box;
+}
+
+.liquidation-page {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.liquidation-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  min-width: 0;
+}
+
+.liquidation-heading-copy {
+  min-width: 0;
+}
+
+.liquidation-eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  color: #a32d37;
+}
+
+.liquidation-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 5px 0;
+  color: #8b3e91;
+  font-family: Georgia, serif;
+  font-size: 25px;
+}
+
+.liquidation-heading h2 svg {
+  color: #c62828;
+  flex: 0 0 auto;
+}
+
+.liquidation-heading p {
+  margin: 0;
+  color: #817783;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.liquidation-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  padding: 10px 13px;
+  border: 1px solid #e5dce8;
+  border-radius: 8px;
+  background: #fff;
+  color: #75477e;
+  cursor: pointer;
+}
+
+.liquidation-refresh:disabled,
+.liquidation-page button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.liquidation-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.liquidation-stat-card {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #e9e1eb;
+  border-radius: 11px;
+  background: #fff;
+}
+
+.liquidation-stat-card span {
+  font-size: 11px;
+  color: #827887;
+}
+
+.liquidation-stat-card strong {
+  font-size: 23px;
+  color: #3d3341;
+}
+
+.liquidation-panel {
+  width: 100%;
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid #e9e1eb;
+  border-radius: 13px;
+  background: #fff;
+}
+
+.liquidation-toolbar {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.liquidation-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid #ded6e1;
+  border-radius: 9px;
+  color: #896a91;
+}
+
+.liquidation-search svg {
+  flex: 0 0 auto;
+}
+
+.liquidation-search input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 11px 2px !important;
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent;
+  box-shadow: none !important;
+}
+
+.liquidation-toolbar select {
+  flex: 0 0 auto;
+  max-width: 100%;
+  padding: 10px;
+  border: 1px solid #ded6e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #514454;
+}
+
+.liquidation-bulk {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: 100%;
+  margin: 14px 0;
+  padding: 13px;
+  background: #faf7fb;
+  border: 1px solid #f0eaf1;
+  border-radius: 9px;
+}
+
+.liquidation-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 10px;
+  border: 1px solid #e5dce8;
+  border-radius: 8px;
+  background: #fff;
+  color: #70477a;
+  cursor: pointer;
+}
+
+.liquidation-discount-label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #746777;
+}
+
+.liquidation-percent-input {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 0 9px;
+  border: 1px solid #ded6e1;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.liquidation-percent-input input {
+  width: 65px;
+  min-width: 0;
+  padding: 9px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+}
+
+.liquidation-apply {
+  min-height: 40px;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #8d489b;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.liquidation-alert {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.liquidation-alert.error {
+  background: #fff0f0;
+  color: #b4232d;
+}
+
+.liquidation-alert.success {
+  background: #effaf2;
+  color: #187443;
+}
+
+.liquidation-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.liquidation-table {
+  width: 100%;
+  min-width: 850px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.liquidation-table th {
+  padding: 11px 9px;
+  text-align: left;
+  background: #faf7fb;
+  color: #796c7d;
+  font-size: 9px;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+.liquidation-table td {
+  padding: 12px 9px;
+  border-bottom: 1px solid #f0eaf1;
+  vertical-align: middle;
+}
+
+.liquidation-table td strong {
+  display: block;
+  color: #443848;
+}
+
+.liquidation-table td small {
+  display: block;
+  margin-top: 3px;
+  color: #8b808d;
+  font-size: 10px;
+}
+
+.liquidation-check-column {
+  width: 35px;
+}
+
+.liquidation-product-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 175px;
+}
+
+.liquidation-product-image {
+  display: block;
+  flex: 0 0 55px;
+  width: 55px;
+  height: 65px;
+  object-fit: cover;
+  object-position: center;
+  border: 1px solid #eee5ef;
+  border-radius: 7px;
+  background: #faf7fb;
+}
+
+.liquidation-product-image-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: #96899a;
+  font-size: 8px;
+}
+
+.liquidation-product-details {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+}
+
+.liquidation-product-details strong {
+  overflow-wrap: anywhere;
+}
+
+.liquidation-red {
+  color: #c62828 !important;
+}
+
+.liquidation-price {
+  color: #23824a !important;
+  font-size: 14px;
+}
+
+.liquidation-original {
+  text-decoration: line-through;
+}
+
+.liquidation-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.liquidation-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 6px 8px;
+  border: 1px solid #e7dce9;
+  border-radius: 6px;
+  background: #fff;
+  color: #75477e;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.liquidation-actions .liquidation-remove {
+  border-color: #f0cfd2;
+  color: #b32632;
+}
+
+.liquidation-active {
+  padding: 4px 7px;
+  border-radius: 20px;
+  background: #edf8f0;
+  color: #187443;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.liquidation-inactive {
+  color: #8b808d;
+  font-size: 10px;
+}
+
+.liquidation-empty {
+  padding: 22px;
+  text-align: center;
+  color: #897e8b;
+}
+
+.liquidation-footnote {
+  margin: 12px 0 0;
+  color: #887d8b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* En escritorio se usa tabla; en móvil se usan tarjetas. */
+.liquidation-mobile-list {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .liquidation-page {
+    gap: 13px;
+  }
+
+  .liquidation-heading {
+    align-items: flex-start;
+  }
+
+  .liquidation-heading h2 {
+    font-size: 23px;
+  }
+
+  .liquidation-heading p {
+    font-size: 12px;
+  }
+
+  .liquidation-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .liquidation-stat-card {
+    padding: 11px 9px;
+  }
+
+  .liquidation-stat-card span {
+    font-size: 10px;
+    line-height: 1.3;
+  }
+
+  .liquidation-stat-card strong {
+    font-size: 21px;
+  }
+
+  .liquidation-panel {
+    padding: 11px;
+  }
+
+  .liquidation-toolbar {
+    flex-direction: column;
+  }
+
+  .liquidation-search {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+
+  .liquidation-toolbar select {
+    width: 100%;
+  }
+
+  .liquidation-bulk {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 9px;
+    padding: 10px;
+  }
+
+  .liquidation-select,
+  .liquidation-apply {
+    width: 100%;
+  }
+
+  .liquidation-discount-label {
+    width: 100%;
+  }
+
+  .liquidation-percent-input,
+  .liquidation-percent-input input {
+    width: 100%;
+  }
+
+  .liquidation-percent-input input {
+    flex: 1;
+  }
+
+  .liquidation-table-wrap {
+    display: none;
+  }
+
+  .liquidation-mobile-list {
+    display: grid;
+    gap: 11px;
+    width: 100%;
+  }
+
+  .liquidation-mobile-card {
+    display: grid;
+    gap: 11px;
+    width: 100%;
+    min-width: 0;
+    padding: 11px;
+    border: 1px solid #eee5ef;
+    border-radius: 11px;
+    background: #fff;
+  }
+
+  .liquidation-mobile-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .liquidation-mobile-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    color: #715b77;
+    font-size: 11px;
+  }
+
+  .liquidation-mobile-badge {
+    flex: 0 0 auto;
+    padding: 5px 8px;
+    border-radius: 20px;
+    background: #fff0f0;
+    color: #c62828;
+    font-size: 11px;
+    font-weight: 800;
+  }
+
+  .liquidation-mobile-product {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .liquidation-mobile-product .liquidation-product-image {
+    flex-basis: 78px;
+    width: 78px;
+    height: 92px;
+  }
+
+  .liquidation-mobile-product-copy {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .liquidation-mobile-product-copy strong {
+    color: #443848;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  .liquidation-mobile-product-copy small {
+    color: #8b808d;
+    font-size: 10px;
+    overflow-wrap: anywhere;
+  }
+
+  .liquidation-mobile-prices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 9px;
+    border-radius: 8px;
+    background: #faf7fb;
+  }
+
+  .liquidation-mobile-prices > div {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .liquidation-mobile-prices span {
+    color: #887d8b;
+    font-size: 10px;
+  }
+
+  .liquidation-mobile-prices strong {
+    color: #443848;
+    font-size: 14px;
+  }
+
+  .liquidation-mobile-old-price {
+    color: #8b808d !important;
+    text-decoration: line-through;
+  }
+
+  .liquidation-mobile-prices .liquidation-mobile-sale-price {
+    color: #23824a;
+  }
+
+  .liquidation-mobile-actions .liquidation-actions {
+    width: 100%;
+  }
+
+  .liquidation-mobile-actions .liquidation-actions button {
+    flex: 1 1 auto;
+    min-height: 36px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 380px) {
+  .liquidation-heading {
+    flex-direction: column;
+  }
+
+  .liquidation-refresh {
+    width: 100%;
+  }
+
+  .liquidation-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .liquidation-mobile-product .liquidation-product-image {
+    flex-basis: 68px;
+    width: 68px;
+    height: 82px;
+  }
+
+  .liquidation-mobile-prices {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+
+/* Filtro adicional por categoría */
+.liquidation-toolbar select {
+  min-width: 165px;
+}
+
+.customModalInputLabel {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+  margin: 14px 0 4px;
+  color: #6f5875;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.customModalInput {
+  width: 100%;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #d9c5dc;
+  border-radius: 9px;
+  outline: none;
+  background: #fff;
+  color: #382b3c;
+  font: inherit;
+}
+
+.customModalInput:focus {
+  border-color: #a64bb0;
+  box-shadow: 0 0 0 3px rgba(166, 75, 176, 0.13);
+}
+
+@media (max-width: 760px) {
+  .liquidation-toolbar select {
+    width: 100%;
+    min-width: 0;
+  }
+}

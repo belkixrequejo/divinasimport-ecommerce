@@ -11,6 +11,7 @@ import Customers from "./components/customers/Customers";
 import Sales from "./components/sales/Sales";
 
 import Inventory from "./components/inventory/Inventory";
+import Liquidation from "./components/liquidation/Liquidation";
 
 import Userss from "./components/users/Users";
 
@@ -34,6 +35,7 @@ import {
   Percent,
   Boxes,
   Receipt,
+  Flame,
 } from "lucide-react";
 
 const money = (n) =>
@@ -122,6 +124,7 @@ function App() {
     [config, setConfig] = useState(!!supabase),
     [query, setQuery] = useState(""),
     [cat, setCat] = useState(""),
+    [showLiquidation, setShowLiquidation] = useState(false),
     [cart, setCart] = useState([]),
     [page, setPage] = useState("store"),
     [admin, setAdmin] = useState(false),
@@ -335,6 +338,7 @@ function App() {
   async function loadCategory(category) {
     if (!category || !supabase) return;
 
+    setShowLiquidation(false);
     setCat(category.name);
     setQuery("");
     setCategoryLoading(true);
@@ -433,6 +437,86 @@ function App() {
     }
   }
 
+  // Carga bajo demanda de los productos que están en liquidación.
+  async function loadLiquidation() {
+    if (!supabase) return;
+
+    setShowLiquidation(true);
+    setCat("Liquidación");
+    setQuery("");
+    setCategoryLoading(true);
+
+    try {
+      const cacheKey = "liquidation";
+      let result = readStoreCache(cacheKey);
+
+      if (!result) {
+        const rows = await fetchAllRows(() =>
+          supabase
+            .from("products")
+            .select("*,categories(name)")
+            .eq("is_active", true)
+            .eq("is_on_sale", true)
+            .order("updated_at", { ascending: false })
+            .order("id"),
+        );
+
+        const ids = rows.map((product) => product.id);
+        const variantRows = ids.length
+          ? await fetchAllRows(() =>
+              supabase
+                .from("product_variants")
+                .select("id,product_id,size,color,stock,sku")
+                .in("product_id", ids)
+                .order("id"),
+            )
+          : [];
+
+        result = { products: rows, variants: variantRows };
+        writeStoreCache(cacheKey, result);
+      }
+
+      const resultProducts = result.products || [];
+      const resultVariants = result.variants || [];
+      const ids = new Set(resultProducts.map((product) => String(product.id)));
+
+      setProducts((current) => {
+        const keep = current.filter((product) => !ids.has(String(product.id)));
+        const merged = new Map(
+          keep.map((product) => [String(product.id), product]),
+        );
+        resultProducts.forEach((product) =>
+          merged.set(String(product.id), product),
+        );
+        return [...merged.values()];
+      });
+
+      setVariants((current) => {
+        const keep = current.filter(
+          (variant) => !ids.has(String(variant.product_id)),
+        );
+        const merged = new Map(
+          keep.map((variant) => [String(variant.id), variant]),
+        );
+        resultVariants.forEach((variant) =>
+          merged.set(String(variant.id), variant),
+        );
+        return [...merged.values()];
+      });
+    } catch (error) {
+      console.error("Error cargando productos en liquidación:", error);
+      setMessage("No se pudieron cargar los productos en liquidación.");
+    } finally {
+      setCategoryLoading(false);
+      requestAnimationFrame(() => {
+        document.getElementById("catalogo")?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
+    }
+  }
+
   useEffect(() => {
     loadStoreInitial();
 
@@ -478,6 +562,11 @@ function App() {
   }, []);
 
   const activeDiscount = (product) => {
+    // La liquidación individual del producto tiene prioridad sobre descuentos de categoría.
+    if (product.is_on_sale && Number(product.sale_discount_percent) > 0) {
+      return Number(product.sale_discount_percent);
+    }
+
     const d = discounts.find(
       (x) =>
         String(x.category_id) === String(product.category_id) && x.is_active,
@@ -516,7 +605,7 @@ function App() {
     ) || null;
 
   const filtered = useMemo(() => {
-    if (!selectedCategory) return [];
+    if (!selectedCategory && !showLiquidation) return [];
 
     const search = query.toLocaleLowerCase("es").trim();
 
@@ -526,13 +615,17 @@ function App() {
           .toLocaleLowerCase("es")
           .trim();
 
+      const matchesSection = showLiquidation
+        ? product.is_on_sale === true
+        : String(product.category_id) === String(selectedCategory?.id);
+
       return (
-        String(product.category_id) === String(selectedCategory.id) &&
+        matchesSection &&
         stockProductIds.has(String(product.id)) &&
         text.includes(search)
       );
     });
-  }, [products, selectedCategory, query, stockProductIds]);
+  }, [products, selectedCategory, showLiquidation, query, stockProductIds]);
 
   // Las categorías vienen directamente de la tabla categories.
   const availableCategories = useMemo(
@@ -1277,6 +1370,8 @@ Quedo pendiente de confirmar envío o entrega.`;
     ["proformas", "Proformas", ClipboardList],
     ["layaways", "Apartados", ClipboardList],
 
+    ["liquidation", "Liquidación", Flame],
+
     ["sales", "Ventas", Receipt],
 
     ["inventory", "Inventario", Boxes],
@@ -1384,7 +1479,7 @@ Quedo pendiente de confirmar envío o entrega.`;
         .category-chips::-webkit-scrollbar{height:4px}.category-chips::-webkit-scrollbar-thumb{background:#d8c3df;border-radius:99px}
         .category-chip{flex:0 0 auto;min-height:44px;padding:11px 18px;border:1px solid transparent;border-radius:13px;color:#fff;font-size:14px;font-weight:700;letter-spacing:.1px;cursor:pointer;white-space:nowrap;box-shadow:0 3px 10px rgba(73,37,82,.10);transition:transform .18s ease,box-shadow .18s ease;scroll-snap-align:start;max-width: min(72vw, 220px);overflow:hidden;text-overflow:ellipsis}
         .category-chip:hover{transform:translateY(-2px);box-shadow:0 6px 15px rgba(73,37,82,.16)}.category-chip.active{outline:3px solid rgba(136,71,152,.22);outline-offset:2px;filter:saturate(1.12)}
-        .category-chip-0{background:#884798}.category-chip-1{background:#e58a28}.category-chip-2{background:#3976a8}.category-chip-3{background:#c65b88}.category-chip-4{background:#398b78}.category-chip-5{background:#6653a6}
+        .category-chip-liquidation{background:linear-gradient(135deg,#f07819,#e33b45);box-shadow:0 3px 12px rgba(227,59,69,.2)}\n        .category-chip-0{background:#884798}.category-chip-1{background:#e58a28}.category-chip-2{background:#3976a8}.category-chip-3{background:#c65b88}.category-chip-4{background:#398b78}.category-chip-5{background:#6653a6}
         .catalog{width:100%;min-width:0;margin:0 0 30px}.catalog .search{margin-bottom:18px}
         @media(max-width:600px){.category-chips{gap:8px;margin-bottom:16px;padding-top:8px}.category-chip{min-height:40px;padding:10px 14px;font-size:13px;border-radius:11px}.catalog .sectionhead{gap:8px}}
 
@@ -1411,6 +1506,7 @@ Quedo pendiente de confirmar envío o entrega.`;
               setSidebarOpen(!sidebarOpen);
             } else {
               setCat("");
+              setShowLiquidation(false);
               setQuery("");
               setPage("store");
             }
@@ -1425,6 +1521,7 @@ Quedo pendiente de confirmar envío o entrega.`;
             onClick={() => {
               setAdmin(false);
               setCat("");
+              setShowLiquidation(false);
               setQuery("");
               setPage("store");
             }}
@@ -1436,6 +1533,7 @@ Quedo pendiente de confirmar envío o entrega.`;
             onClick={() => {
               setAdmin(false);
               setCat("");
+              setShowLiquidation(false);
               setPage("store");
               setQuery("");
               window.setTimeout(() => {
@@ -1497,6 +1595,14 @@ Quedo pendiente de confirmar envío o entrega.`;
       {!admin && page === "store" && (
         <main id="catalogo" className="store">
           <nav className="category-chips" aria-label="Categorías">
+            <button
+              type="button"
+              className={`category-chip category-chip-liquidation ${showLiquidation ? "active" : ""}`}
+              aria-pressed={showLiquidation}
+              onClick={loadLiquidation}
+            >
+              🔥 Liquidación
+            </button>
             {availableCategories.map((category, index) => (
               <button
                 key={category.id}
@@ -1526,8 +1632,12 @@ Quedo pendiente de confirmar envío o entrega.`;
                              {" "}
                 <div>
                                   <small>DIVINAS IMPORT</small>               {" "}
-                  <h2>{cat || "Explora nuestras categorías"}</h2>           
-                   {" "}
+                  <h2>
+                    {showLiquidation
+                      ? "Liquidación"
+                      : cat || "Explora nuestras categorías"}
+                  </h2>
+                               {" "}
                 </div>
                               <span>{filtered.length} productos</span>         
                  {" "}
@@ -2216,7 +2326,8 @@ Quedo pendiente de confirmar envío o entrega.`;
                 </div>
               </>
             )}
-            {page === "categories" && <Categories onCategoriesChange={load} />} 
+            {page === "categories" && <Categories onCategoriesChange={load} />}
+            {page === "liquidation" && <Liquidation onProductsChange={load} />} 
                      {" "}
             {page === "discounts" && (
               <div className="panel">

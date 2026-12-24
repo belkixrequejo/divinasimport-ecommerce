@@ -5,6 +5,12 @@ import { supabase } from "../../supabase";
 function getEditDiscountPercent(productId, products = [], discounts = []) {
   const product = products.find((p) => String(p.id) === String(productId));
   if (!product) return 0;
+
+  // La liquidación del producto tiene prioridad sobre el descuento de categoría.
+  if (product.is_on_sale === true) {
+    return Number(product.sale_discount_percent || 0);
+  }
+
   const discount = discounts.find(
     (d) => d.category_id === product.category_id && d.is_active !== false,
   );
@@ -44,9 +50,18 @@ export default function ProformaForm({
   const isContraEntrega =
     deliveryType === "ENVIO" && collectionType === "CONTRA_ENTREGA";
 
-  function getProductDiscount(productId) {
+  function getProductDiscount(productId, includeCategoryDiscount = true) {
     const product = products.find((p) => String(p.id) === String(productId));
     if (!product) return 0;
+
+    // Liquidación individual: siempre tiene prioridad sobre promociones por categoría.
+    if (product.is_on_sale === true) {
+      return Number(product.sale_discount_percent || 0);
+    }
+
+    // Se conserva la regla existente: contra entrega no aplica descuentos de categoría.
+    if (!includeCategoryDiscount) return 0;
+
     const discount = discounts.find(
       (d) => d.category_id === product.category_id && d.is_active !== false,
     );
@@ -58,15 +73,11 @@ export default function ProformaForm({
     setItems((current) =>
       current.map((item) => {
         const regularPrice = Number(item.regular_unit_price ?? item.unit_price);
-        if (value === "CONTRA_ENTREGA") {
-          return {
-            ...item,
-            unit_price: regularPrice,
-            discount_percent: 0,
-          };
-        }
+        const percentage = getProductDiscount(
+          item.product_id,
+          value !== "CONTRA_ENTREGA",
+        );
 
-        const percentage = getProductDiscount(item.product_id);
         return {
           ...item,
           unit_price: round50(regularPrice * (1 - percentage / 100)),
@@ -160,7 +171,7 @@ export default function ProformaForm({
             item.regular_unit_price ?? product?.price ?? item.unit_price ?? 0,
           );
           const percentage = editingContraEntrega
-            ? 0
+            ? getProductDiscount(item.product_id, false)
             : getEditDiscountPercent(item.product_id, products, discounts);
 
           return {
@@ -264,10 +275,7 @@ export default function ProformaForm({
 
     if (!product) return;
 
-    const discount = discounts.find(
-      (d) => d.category_id === product.category_id && d.is_active !== false,
-    );
-    const percentage = Number(discount?.percentage || 0);
+    const percentage = getProductDiscount(productId, !isContraEntrega);
     const regularPrice = round50(Number(product.price));
     const discountedPrice = round50(regularPrice * (1 - percentage / 100));
 
@@ -302,9 +310,9 @@ export default function ProformaForm({
           name: product.name,
           image_url: product.image_url || "",
           quantity: 1,
-          unit_price: isContraEntrega ? regularPrice : discountedPrice,
+          unit_price: discountedPrice,
           regular_unit_price: regularPrice,
-          discount_percent: isContraEntrega ? 0 : percentage,
+          discount_percent: percentage,
         },
       ];
     });
@@ -687,7 +695,18 @@ export default function ProformaForm({
                     <small>Código: {product.code || "Sin código"}</small>
                   </span>
 
-                  <b>{money(product.price)}</b>
+                  <b>
+                    {product.is_on_sale === true
+                      ? money(
+                          round50(
+                            Number(product.price) *
+                              (1 -
+                                Number(product.sale_discount_percent || 0) /
+                                  100),
+                          ),
+                        )
+                      : money(product.price)}
+                  </b>
                 </button>
               ))}
             </div>
