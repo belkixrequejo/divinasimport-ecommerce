@@ -53,6 +53,7 @@ export default function Layaways({
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("EFECTIVO");
   const [reference, setReference] = useState("");
+  const [finalMethod, setFinalMethod] = useState("EFECTIVO");
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const receiptRef = useRef(null);
@@ -90,7 +91,10 @@ export default function Layaways({
 
       setLayaways(result || []);
     } catch (error) {
-      alert(error.message);
+      window.notify?.(
+        error.message || "No se pudieron cargar los apartados.",
+        "error",
+      );
     } finally {
       setLoading(false);
     }
@@ -107,7 +111,10 @@ export default function Layaways({
       setSelected(result);
       setPayments(result.layaway_payments || []);
     } catch (error) {
-      alert(error.message);
+      window.notify?.(
+        error.message || "No se pudo abrir el apartado.",
+        "error",
+      );
     }
   }
 
@@ -152,6 +159,20 @@ export default function Layaways({
   async function savePayment(e) {
     e.preventDefault();
 
+    if (!selected || saving) return;
+
+    if (
+      !Number.isFinite(Number(amount)) ||
+      Number(amount) <= 0 ||
+      Number(amount) > balance
+    ) {
+      window.notify?.(
+        "Ingresa un abono válido que no supere el saldo pendiente.",
+        "warning",
+      );
+      return;
+    }
+
     try {
       setSaving(true);
 
@@ -164,48 +185,46 @@ export default function Layaways({
         }),
       });
 
-      alert("Abono registrado correctamente.");
+      window.notify?.("Abono registrado correctamente.", "success");
       setModal("");
       await openDetail(selected);
       await loadLayaways();
     } catch (error) {
-      alert(error.message);
+      window.notify?.(
+        error.message || "No se pudo registrar el abono.",
+        "error",
+      );
     } finally {
       setSaving(false);
     }
   }
 
   async function convertSale() {
-    const totalPaid = payments.reduce(
-      (sum, payment) => sum + Number(payment.amount || 0),
-      0,
-    );
-
-    const total = Number(selected.proformas?.total || 0);
-    const balance = Math.max(0, total - totalPaid);
-
-    let finalMethod = null;
+    if (!selected || saving) return;
 
     if (balance > 0) {
-      finalMethod = window.prompt(
-        `Saldo pendiente: ${money(balance)}\n\nEscribe: EFECTIVO, TRANSFERENCIA o TARJETA`,
-      );
-
-      if (!finalMethod) return;
-
-      finalMethod = finalMethod.trim().toUpperCase();
-
-      if (!paymentMethods.includes(finalMethod)) {
-        alert("Método de pago no válido.");
-        return;
-      }
-    }
-
-    if (
-      !window.confirm("¿Confirmas la conversión de este apartado en venta?")
-    ) {
+      setFinalMethod("EFECTIVO");
+      setModal("convert");
       return;
     }
+
+    await confirmConvertSale(null);
+  }
+
+  async function confirmConvertSale(paymentMethod) {
+    if (!selected || saving) return;
+
+    const confirmed = await window.confirmAction(
+      "¿Confirmas la conversión de este apartado en venta? Se registrará el saldo pendiente con el método de pago seleccionado.",
+      {
+        title: "Confirmar venta",
+        confirmText: "Sí, confirmar venta",
+        cancelText: "Volver",
+        type: "warning",
+      },
+    );
+
+    if (!confirmed) return;
 
     try {
       setSaving(true);
@@ -213,15 +232,19 @@ export default function Layaways({
       await request(`/admin/layaways/${selected.id}/convert`, {
         method: "POST",
         body: JSON.stringify({
-          final_payment_method: finalMethod,
+          final_payment_method: paymentMethod,
         }),
       });
 
-      alert("Apartado convertido en venta correctamente.");
+      setModal("");
       setSelected(null);
+      window.notify?.("Apartado convertido en venta correctamente.", "success");
       await loadLayaways();
     } catch (error) {
-      alert(error.message);
+      window.notify?.(
+        error.message || "No se pudo convertir el apartado en venta.",
+        "error",
+      );
     } finally {
       setSaving(false);
     }
@@ -369,7 +392,7 @@ export default function Layaways({
       .eq("product_id", productId);
 
     if (error) {
-      alert(error.message);
+      window.notify?.(error.message, "error");
       return;
     }
 
@@ -390,7 +413,10 @@ export default function Layaways({
     );
 
     if (!validItems.length) {
-      alert("Selecciona al menos un producto y una variante.");
+      window.notify?.(
+        "Selecciona al menos un producto y una variante.",
+        "warning",
+      );
       return;
     }
 
@@ -408,13 +434,13 @@ export default function Layaways({
         }),
       });
 
-      alert("Productos agregados correctamente.");
+      window.notify?.("Productos agregados correctamente.", "success");
       setModal("");
       setNewItems([]);
       await openDetail(selected);
       await loadLayaways();
     } catch (error) {
-      alert(error.message);
+      window.notify?.(error.message, "error");
     } finally {
       setSaving(false);
     }
@@ -1028,6 +1054,56 @@ export default function Layaways({
 
             <button className="primary" disabled={saving}>
               {saving ? "Guardando..." : "Guardar abono"}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {modal === "convert" && selected && (
+        <div className="layawayOverlay">
+          <form
+            className="layawayForm"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!paymentMethods.includes(finalMethod)) {
+                window.notify?.(
+                  "Selecciona un método de pago válido.",
+                  "warning",
+                );
+                return;
+              }
+              confirmConvertSale(finalMethod);
+            }}
+          >
+            <button
+              type="button"
+              className="layawayClose"
+              onClick={() => setModal("")}
+              disabled={saving}
+            >
+              <X />
+            </button>
+
+            <h2>Confirmar venta</h2>
+            <p>
+              Saldo pendiente: <strong>{money(balance)}</strong>
+            </p>
+            <label>
+              Método de pago del saldo
+              <select
+                value={finalMethod}
+                onChange={(e) => setFinalMethod(e.target.value)}
+                required
+              >
+                {paymentMethods.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="primary" type="submit" disabled={saving}>
+              {saving ? "Procesando..." : "Continuar y confirmar venta"}
             </button>
           </form>
         </div>
