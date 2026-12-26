@@ -791,6 +791,28 @@ app.use((err, req, res, next) => {
   });
 });
 
+
+/* ========================================
+   APARTADOS - RENOVAR 7 DÍAS
+======================================== */
+
+app.patch("/api/admin/layaways/:id/renew", auth, async (req, res) => {
+  try {
+    const { data, error } = await db.rpc("renew_layaway", {
+      p_layaway_id: req.params.id,
+      p_user_id: req.user.id,
+    });
+
+    if (error) throw error;
+
+    res.json(data);
+  } catch (e) {
+    console.error("ERROR RENOVANDO APARTADO:", e);
+    res.status(400).json({ error: e.message });
+  }
+});
+
+
 // ========================================
 // VALIDAR ADMINISTRADOR
 // ========================================

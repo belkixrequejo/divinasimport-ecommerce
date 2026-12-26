@@ -111,6 +111,37 @@ export default function Layaways({
     }
   }
 
+  async function renewLayaway() {
+    if (!selected || !["ACTIVO", "VENCIDO"].includes(selected.status)) return;
+
+    const confirmed = await window.confirmAction(
+      "La fecha de vencimiento se extenderá 7 días más desde hoy. Se conservarán los abonos y el historial del apartado.",
+      {
+        title: "¿Renovar apartado por 7 días?",
+        confirmText: "Sí, renovar 7 días",
+        cancelText: "No, volver",
+        type: "warning",
+      },
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setSaving(true);
+      await request(`/admin/layaways/${selected.id}/renew`, {
+        method: "PATCH",
+      });
+
+      window.notify?.("Apartado renovado por 7 días correctamente.", "success");
+      await openDetail(selected);
+      await loadLayaways();
+    } catch (error) {
+      window.notify?.(error.message, "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function openPayment() {
     setAmount("");
     setMethod("EFECTIVO");
@@ -537,37 +568,47 @@ export default function Layaways({
             ))}
 
             <div className="layawayActions">
-              {selected.status === "ACTIVO" && (
+              {["ACTIVO", "VENCIDO"].includes(selected.status) && (
                 <>
-                  <button onClick={openPayment}>
-                    <Wallet size={16} /> Registrar abono
+                  <button disabled={saving} onClick={renewLayaway}>
+                    <RefreshCw size={16} /> Renovar 7 días
                   </button>
 
-                  <button
-                    onClick={() => {
-                      setNewItems([]);
-                      setModal("items");
-                      addNewItem();
-                    }}
-                  >
-                    <PackagePlus size={16} /> Agregar productos
-                  </button>
+                  {selected.status === "ACTIVO" && (
+                    <>
+                      <button onClick={openPayment}>
+                        <Wallet size={16} /> Registrar abono
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setNewItems([]);
+                          setModal("items");
+                          addNewItem();
+                        }}
+                      >
+                        <PackagePlus size={16} /> Agregar productos
+                      </button>
+                    </>
+                  )}
 
                   <button
                     className="primary"
                     disabled={saving}
                     onClick={convertSale}
                   >
-                    <CheckCircle size={16} /> Convertir en venta
+                    <CheckCircle size={16} /> Confirmar venta
                   </button>
 
-                  <button
-                    className="danger"
-                    disabled={saving}
-                    onClick={cancelLayaway}
-                  >
-                    <XCircle size={16} /> Cancelar apartado
-                  </button>
+                  {selected.status === "ACTIVO" && (
+                    <button
+                      className="danger"
+                      disabled={saving}
+                      onClick={cancelLayaway}
+                    >
+                      <XCircle size={16} /> Cancelar apartado
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -737,7 +778,8 @@ export default function Layaways({
                     {formatDate(selected.expires_at)}
                   </p>
                   <p>
-                    <strong>Vigencia:</strong> 7 días desde el abono inicial
+                    <strong>Vigencia:</strong> 7 días por periodo; puede
+                    renovarse
                   </p>
                   <p>
                     <strong>Tipo de entrega:</strong>{" "}
